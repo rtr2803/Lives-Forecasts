@@ -1,0 +1,139 @@
+{
+ "kind": "captured",
+ "as_of": "2026-12-22T21:42:00Z",
+ "label": "RESEARCH SNAPSHOT - real data captured 22 Dec 2026",
+ "note": "Public endpoints were read through a web-fetch tool because the build sandbox had no direct egress to them. FRED CSV values and Forex Factory rows are transcribed as served (Forex Factory filtered to USD/EUR plus the BOJ governor). RSS files keep selected items re-serialised to minimal RSS 2.0. Retrieval times are accurate to about a minute or two.",
+ "curated": "data/curated/releases.json",
+ "routes": [
+  {
+   "match": "fredgraph.csv?id=BAMLH0A0HYM2&",
+   "file": "fred_BAMLH0A0HYM2.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=CES0500000003&",
+   "file": "fred_CES0500000003.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=CPIAUCSL&",
+   "file": "fred_CPIAUCSL.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=CPILFESL&",
+   "file": "fred_CPILFESL.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=DEXUSEU&",
+   "file": "fred_DEXUSEU.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=DFEDTARU&",
+   "file": "fred_DFEDTARU.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=DFII10&",
+   "file": "fred_DFII10.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=DGS10&",
+   "file": "fred_DGS10.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=DGS2&",
+   "file": "fred_DGS2.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=DTWEXBGS&",
+   "file": "fred_DTWEXBGS.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=ECBDFR&",
+   "file": "fred_ECBDFR.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=ICSA&",
+   "file": "fred_ICSA.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=JTSJOL&",
+   "file": "fred_JTSJOL.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=NASDAQ100&",
+   "file": "fred_NASDAQ100.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=NASDAQQGLDI&",
+   "file": "fred_NASDAQQGLDI.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=PAYEMS&",
+   "file": "fred_PAYEMS.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=PCEPI&",
+   "file": "fred_PCEPI.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=PCEPILFE&",
+   "file": "fred_PCEPILFE.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=PPIFES&",
+   "file": "fred_PPIFES.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=PPIFIS&",
+   "file": "fred_PPIFIS.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=RSAFS&",
+   "file": "fred_RSAFS.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=UNRATE&",
+   "file": "fred_UNRATE.csv",
+   "retrieved_at": "2026-12-22T21:42:00Z"
+  },
+  {
+   "match": "fredgraph.csv?id=VIXCLS&",
+   "file": "fred_VIXCLS.csv",
+   "retrieved_at": "2026-12-22T21:39:00Z"
+  },
+  {
+   "match": "ff_calendar_thisweek.json",
+   "file": "ff_calendar_thisweek.json",
+   "retrieved_at": "2026-12-22T21:38:00Z"
+  },
+  {
+   "match": "ecb.europa.eu/rss/press.html",
+   "file": "rss_ecb.xml",
+   "retrieved_at": "2026-12-22T21:38:00Z"
+  },
+  {
+   "match": "financialjuice.com/feed.ashx",
+   "file": "rss_financialjuice.xml",
+   "retrieved_at": "2026-12-22T21:38:00Z"
+  }
+ ]
+}

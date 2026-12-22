@@ -1,0 +1,57 @@
+name: Macro briefing
+
+on:
+  schedule:
+    # Times are UTC. Casablanca is on UTC all year since 20 Sep 2026.
+    - cron: "45 11 * * 1-5"      # before the 13:30 UTC (12:30 in US summer time) data slot
+    - cron: "30 21 * * 1-5"      # after the New York close
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt}
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+      - name: Offline dry run
+        run: |
+          python -m src.pipeline --mode fixture
+          python -m scripts.check_pdf reports/fixture/*.pdf
+      - uses: actions/upload-artifact@v4
+        with: {name: fixture-pdf, path: reports/fixture/*.pdf, retention-days: 7}
+
+  briefing:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt}
+      - run: pip install -r requirements-dev.txt
+      - name: Live run
+        env:
+          LSE_API_KEY: ${{ secrets.LSE_API_KEY }}
+          FINANCIALJUICE_API_KEY: ${{ secrets.FINANCIALJUICE_API_KEY }}
+          FINANCIALJUICE_WS_URL: ${{ secrets.FINANCIALJUICE_WS_URL }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+        run: |
+          python -m src.pipeline --mode live --strict --out live
+          python -m scripts.check_pdf live/*.pdf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: ophanim-briefing, path: live/*.pdf, retention-days: 90}

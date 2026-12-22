@@ -1,0 +1,5 @@
+"symbol","date","name","open_interest","noncomm_long","noncomm_short","change_noncomm_long","change_noncomm_short"
+"DX","2026-05-05","US Dollar Index (DX)",40000,20000,15000,1000,-500
+"6E","2026-05-05","Euro FX (6E)",700000,200000,230000,-4000,3000
+"NQ","2026-05-05","Nasdaq 100 (NQ)",250000,70000,60000,2000,1000
+"GC","2026-05-05","Gold (GC)",500000,250000,60000,-8000,1500

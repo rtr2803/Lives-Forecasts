@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OPHANIM TRADES</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+  <h1>OPHANIM TRADES</h1>
+  <span id="status" class="status" role="status">Starting</span>
+  <div id="clocks" class="clocks"></div>
+  <div class="actions">
+    <a id="pdf" class="button" href="/report.pdf" target="_blank" rel="noopener" hidden>PDF report</a>
+    <button id="refresh" type="button" hidden>Refresh</button>
+    <button id="keys" type="button" hidden>API keys</button>
+  </div>
+</header>
+<div id="notice" class="notice" hidden></div>
+<section id="cards" class="cards" aria-label="Instruments"></section>
+<div id="strip" class="strip" hidden></div>
+<nav id="tabs" role="tablist" aria-label="Views"></nav>
+<main id="main"><p class="empty">Building the first briefing. This can take up to a minute.</p></main>
+<footer id="footer"></footer>
+<dialog id="dialog">
+  <form method="dialog" id="form">
+    <h2>API keys</h2>
+    <p>Keys are saved in plain text on this computer only, in <code id="keypath"></code>. Leave a field empty to keep what is there.</p>
+    <div id="fields"></div>
+    <p id="formerror" class="error" role="alert"></p>
+    <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save keys</button></div>
+  </form>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

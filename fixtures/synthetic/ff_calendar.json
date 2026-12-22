@@ -1,0 +1,45 @@
+[
+ {
+  "title": "Core PPI m/m",
+  "country": "USD",
+  "date": "2026-05-13T08:30:00-04:00",
+  "impact": "High",
+  "forecast": "0.2%",
+  "previous": "0.2%"
+ },
+ {
+  "title": "PPI m/m",
+  "country": "USD",
+  "date": "2026-05-13T08:30:00-04:00",
+  "impact": "High",
+  "forecast": "0.2%",
+  "previous": "0.2%"
+ },
+ {
+  "title": "Unemployment Claims",
+  "country": "USD",
+  "date": "2026-05-14T08:30:00-04:00",
+  "impact": "High",
+  "forecast": "201K",
+  "previous": ""
+ },
+ {
+  "title": "Retail Sales m/m",
+  "country": "USD",
+  "date": "2026-05-14T08:30:00-04:00",
+  "impact": "High",
+  "forecast": "0.3%",
+  "previous": "0.3%"
+ },
+ {
+  "title": "FOMC Member Example Speaks",
+  "country": "USD",
+  "date": "2026-05-14T13:00:00-04:00",
+  "impact": "High",
+  "forecast": "",
+  "previous": ""
+ },
+ {
+  "title": "Malformed row without a date"
+ }
+]

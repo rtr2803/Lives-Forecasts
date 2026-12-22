@@ -1,0 +1,194 @@
+[
+{
+"title": "German Buba Monthly Report",
+"country": "EUR",
+"date": "2026-12-21T06:00:00-05:00",
+"impact": "Low",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "Consumer Confidence",
+"country": "EUR",
+"date": "2026-12-21T10:00:00-05:00",
+"impact": "Low",
+"forecast": "-17",
+"previous": "-17"
+},
+{
+"title": "ADP Weekly Employment Change",
+"country": "USD",
+"date": "2026-12-22T08:15:00-05:00",
+"impact": "Low",
+"forecast": "",
+"previous": "1.3K"
+},
+{
+"title": "CB Consumer Confidence",
+"country": "USD",
+"date": "2026-12-22T10:00:00-05:00",
+"impact": "Medium",
+"forecast": "101.6",
+"previous": "103.3"
+},
+{
+"title": "Richmond Manufacturing Index",
+"country": "USD",
+"date": "2026-12-22T10:00:00-05:00",
+"impact": "Low",
+"forecast": "4",
+"previous": "3"
+},
+{
+"title": "API Weekly Statistical Bulletin",
+"country": "USD",
+"date": "2026-12-22T16:30:00-05:00",
+"impact": "Low",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "German Import Prices m/m",
+"country": "EUR",
+"date": "2026-12-23T02:00:00-05:00",
+"impact": "Low",
+"forecast": "-0.4%",
+"previous": "1.8%"
+},
+{
+"title": "Core PCE Price Index m/m",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "High",
+"forecast": "0.2%",
+"previous": "0.3%"
+},
+{
+"title": "Final GDP q/q",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "High",
+"forecast": "4.3%",
+"previous": "4.3%"
+},
+{
+"title": "Final GDP Price Index q/q",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "Medium",
+"forecast": "1.9%",
+"previous": "1.9%"
+},
+{
+"title": "Core Durable Goods Orders m/m",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "Low",
+"forecast": "0.4%",
+"previous": "0.5%"
+},
+{
+"title": "Durable Goods Orders m/m",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "Low",
+"forecast": "-0.7%",
+"previous": "0.2%"
+},
+{
+"title": "Personal Income m/m",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "Low",
+"forecast": "0.3%",
+"previous": "0.7%"
+},
+{
+"title": "Personal Spending m/m",
+"country": "USD",
+"date": "2026-12-23T08:30:00-05:00",
+"impact": "Low",
+"forecast": "0.3%",
+"previous": "0.3%"
+},
+{
+"title": "New Home Sales",
+"country": "USD",
+"date": "2026-12-23T10:00:00-05:00",
+"impact": "Low",
+"forecast": "655K",
+"previous": "701K"
+},
+{
+"title": "Crude Oil Inventories",
+"country": "USD",
+"date": "2026-12-23T10:30:00-05:00",
+"impact": "Low",
+"forecast": "-0.9M",
+"previous": "-2.1M"
+},
+{
+"title": "Natural Gas Storage",
+"country": "USD",
+"date": "2026-12-23T12:00:00-05:00",
+"impact": "Low",
+"forecast": "-100B",
+"previous": "-55B"
+},
+{
+"title": "BOJ Gov Ueda Speaks",
+"country": "JPY",
+"date": "2026-12-23T20:05:00-05:00",
+"impact": "High",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "German Bank Holiday",
+"country": "EUR",
+"date": "2026-12-24T02:02:00-05:00",
+"impact": "Holiday",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "Unemployment Claims",
+"country": "USD",
+"date": "2026-12-24T08:30:00-05:00",
+"impact": "Low",
+"forecast": "190K",
+"previous": "181K"
+},
+{
+"title": "French Bank Holiday",
+"country": "EUR",
+"date": "2026-12-25T02:01:00-05:00",
+"impact": "Holiday",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "German Bank Holiday",
+"country": "EUR",
+"date": "2026-12-25T02:02:00-05:00",
+"impact": "Holiday",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "Italian Bank Holiday",
+"country": "EUR",
+"date": "2026-12-25T02:03:00-05:00",
+"impact": "Holiday",
+"forecast": "",
+"previous": ""
+},
+{
+"title": "Bank Holiday",
+"country": "USD",
+"date": "2026-12-25T08:00:00-05:00",
+"impact": "Holiday",
+"forecast": "",
+"previous": ""
+}
+]
