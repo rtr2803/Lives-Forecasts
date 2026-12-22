@@ -1,0 +1,99 @@
+# OPHANIM TRADES - pipeline configuration. Secrets never live here; see .env.example.
+brand: OPHANIM TRADES
+timezones: {primary: Africa/Casablanca, secondary: UTC}
+window: {lookback_days: 22, lookahead_days: 37}
+http: {timeout_s: 20, retries: 2, backoff_s: 1.5, max_retry_after_s: 15}
+
+connectors:
+  financialjuice:
+    enabled: true
+    rest_url: https://stream.financialjuice.com/v1     # override: FINANCIALJUICE_API_URL
+    ws_listen_seconds: 8                               # used only when FINANCIALJUICE_WS_URL is set
+    countries: [US, EU]
+  fred:
+    enabled: true
+    api_url: https://api.stlouisfed.org/fred/series/observations
+    csv_url: https://fred.stlouisfed.org/graph/fredgraph.csv   # keyless fallback
+    history_days: 150
+  finnhub:
+    enabled: true
+    base_url: https://finnhub.io/api/v1
+  fmp:
+    enabled: true
+    base_url: https://financialmodelingprep.com/stable
+    quote_symbols: {DXY: DXUSD, EURUSD: EURUSD, NDX: ^NDX, XAU: GCUSD}
+  forexfactory:
+    enabled: true
+    url: https://nfs.faireconomy.media/ff_calendar_thisweek.json
+  rss:
+    enabled: true
+    feeds:
+      - {name: Fed, tag: Fed RSS, url: "https://www.federalreserve.gov/feeds/press_monetary.xml"}
+      - {name: Fed speeches, tag: Fed RSS, url: "https://www.federalreserve.gov/feeds/speeches.xml", speeches: Fed}
+      - {name: ECB, tag: ECB RSS, url: "https://www.ecb.europa.eu/rss/press.html"}
+      - {name: FinancialJuice public, tag: FJ RSS, url: "https://www.financialjuice.com/feed.ashx?xy=rss"}
+    keywords: [fed, fomc, ecb, inflation, cpi, pce, payroll, treasury, yield, auction, bond, rate, brent, wti, tariff, iran, gulf, dollar, euro, gold, monetary, wage]
+
+# FRED series: daily market inputs, then monthly/weekly series used to verify prints.
+fred_series:
+  market: {DGS2: 2Y Treasury yield, DGS10: 10Y Treasury yield, DFII10: 10Y real yield (TIPS), DTWEXBGS: Broad USD index (Fed), DEXUSEU: EUR/USD noon fix (Fed H.10), NASDAQ100: Nasdaq 100 close, VIXCLS: VIX, NASDAQQGLDI: Gold proxy (Nasdaq QGLDI), BAMLH0A0HYM2: US high-yield spread, DFEDTARU: Fed funds upper bound, ECBDFR: ECB deposit rate}
+  macro: [PAYEMS, UNRATE, CES0500000003, CPIAUCSL, CPILFESL, PCEPI, PCEPILFE, PPIFIS, PPIFES, RSAFS, ICSA, JTSJOL]
+
+# Lower number wins when sources disagree. Consensus is never taken from an official source.
+source_priority: {official: 0, wire: 1, vendor: 2, aggregator: 3, press: 4, derived: 5}
+
+# Event taxonomy.
+#   weight: desk impact ranking, 0-100.   hot: +1 if a higher print is hawkish/strong, -1 if lower is.
+#   scale:  surprise that counts as "1 unit" (desk judgement).   step: distance from consensus that leaves "in line".
+#   fred:   [series, transform] used to verify or fill the official print.
+events:
+  US_NFP:          {name: Nonfarm payrolls, ccy: USD, group: US jobs report, family: labor, weight: 98, unit: K, decimals: 0, signed: true, hot: 1, scale: 75, step: 40, period: month-1, fred: [PAYEMS, diff], match: ['^non-?farm (employment change|payrolls)( change)?$']}
+  US_UNRATE:       {name: Unemployment rate, ccy: USD, group: US jobs report, family: labor, weight: 85, unit: '%', decimals: 1, hot: -1, scale: 0.15, step: 0.1, period: month-1, fred: [UNRATE, level], match: ['^unemployment rate$']}
+  US_AHE_MM:       {name: Avg hourly earnings m/m, ccy: USD, group: US jobs report, family: inflation, weight: 80, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [CES0500000003, pct], match: ['^average hourly earnings (m/m|mom)$']}
+  US_CORE_CPI_MM:  {name: Core CPI m/m, ccy: USD, group: US CPI, family: inflation, weight: 97, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [CPILFESL, pct], match: ['^core (cpi|inflation rate) (m/m|mom)$']}
+  US_CPI_MM:       {name: CPI m/m, ccy: USD, group: US CPI, family: inflation, weight: 88, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [CPIAUCSL, pct], match: ['^(cpi|inflation rate) (m/m|mom)$']}
+  US_CPI_YY:       {name: CPI y/y, ccy: USD, group: US CPI, family: inflation, weight: 86, unit: '%', decimals: 1, hot: 1, scale: 0.15, step: 0.1, period: month-1, match: ['^(cpi|inflation rate) (y/y|yoy)$']}
+  US_CORE_CPI_YY:  {name: Core CPI y/y, ccy: USD, group: US CPI, family: inflation, weight: 87, unit: '%', decimals: 1, hot: 1, scale: 0.15, step: 0.1, period: month-1, match: ['^core (cpi|inflation rate) (y/y|yoy)$']}
+  US_CORE_PCE_MM:  {name: Core PCE m/m, ccy: USD, group: US PCE and Q3 GDP, family: inflation, weight: 95, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [PCEPILFE, pct], match: ['^core pce price index (m/m|mom)$']}
+  US_CORE_PCE_YY:  {name: Core PCE y/y, ccy: USD, group: US PCE and Q3 GDP, family: inflation, weight: 84, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [PCEPILFE, yoy], match: ['^core pce price index (y/y|yoy)$']}
+  US_PCE_MM:       {name: PCE m/m, ccy: USD, group: US PCE and Q3 GDP, family: inflation, weight: 66, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [PCEPI, pct], match: ['^pce price index (m/m|mom)$']}
+  US_SPENDING_MM:  {name: Personal spending m/m, ccy: USD, group: US PCE and Q3 GDP, family: growth, weight: 50, unit: '%', decimals: 1, hot: 1, scale: 0.2, step: 0.2, period: month-1, match: ['^personal spending (m/m|mom)$', '^personal spending$']}
+  US_GDP_QQ:       {name: GDP q/q saar, ccy: USD, group: US PCE and Q3 GDP, family: growth, weight: 60, unit: '%', decimals: 1, hot: 1, scale: 0.4, step: 0.3, period: quarter-1, match: ['^(final|prelim|advance|adv)? ?gdp q/q$', '^gdp growth rate qoq( (final|adv|2nd est|advance))?$']}
+  US_DURABLES_MM:  {name: Durable goods orders m/m, ccy: USD, group: US durable goods, family: growth, weight: 38, unit: '%', decimals: 1, hot: 1, scale: 1.5, step: 1.0, period: month-1, match: ['^durable goods orders (m/m|mom)$', '^durable goods orders$']}
+  US_PPI_MM:       {name: PPI m/m, ccy: USD, group: US PPI, family: inflation, weight: 62, unit: '%', decimals: 1, hot: 1, scale: 0.2, step: 0.1, period: month-1, fred: [PPIFIS, pct], match: ['^ppi (m/m|mom)$']}
+  US_CORE_PPI_MM:  {name: Core PPI m/m, ccy: USD, group: US PPI, family: inflation, weight: 66, unit: '%', decimals: 1, hot: 1, scale: 0.15, step: 0.1, period: month-1, fred: [PPIFES, pct], match: ['^core ppi (m/m|mom)$']}
+  US_RETAIL_MM:    {name: Retail sales m/m, ccy: USD, group: US retail sales, family: growth, weight: 60, unit: '%', decimals: 1, hot: 1, scale: 0.4, step: 0.2, period: month-1, fred: [RSAFS, pct], match: ['^retail sales (m/m|mom)$']}
+  US_RETAIL_CG:    {name: Retail control group m/m, ccy: USD, group: US retail sales, family: growth, weight: 70, unit: '%', decimals: 1, hot: 1, scale: 0.3, step: 0.2, period: month-1, match: ['^retail sales control group( (m/m|mom))?$']}
+  US_ISM_MFG:      {name: ISM manufacturing PMI, ccy: USD, group: ISM manufacturing, family: growth, weight: 64, unit: '', decimals: 1, hot: 1, scale: 1.2, step: 0.8, period: month-1, match: ['^ism manufacturing pmi$']}
+  US_ISM_SVC:      {name: ISM services PMI, ccy: USD, group: ISM services, family: growth, weight: 74, unit: '', decimals: 1, hot: 1, scale: 1.2, step: 0.8, period: month-1, match: ['^ism (services|non-manufacturing) pmi$']}
+  US_JOLTS:        {name: JOLTS job openings, ccy: USD, group: JOLTS, family: labor, weight: 52, unit: M, decimals: 2, hot: 1, scale: 0.25, step: 0.15, period: month-2, fred: [JTSJOL, level_m], match: ['^jolts job openings$']}
+  US_CLAIMS:       {name: Initial jobless claims, ccy: USD, group: Jobless claims, family: labor, weight: 45, unit: K, decimals: 0, hot: -1, scale: 12, step: 8, period: week, fred: [ICSA, level_k], match: ['^(unemployment|initial jobless) claims$']}
+  US_CCI:          {name: CB consumer confidence, ccy: USD, group: Consumer confidence, family: growth, weight: 46, unit: '', decimals: 1, hot: 1, scale: 5, step: 3, period: month-0, match: ['^cb consumer confidence$']}
+  US_FOMC:         {name: FOMC rate decision (upper), ccy: USD, group: FOMC decision, family: policy_us, weight: 100, unit: '%', decimals: 2, hot: 1, scale: 0.25, step: 0.12, period: none, match: ['^(federal funds rate|fed interest rate decision|fomc rate decision|interest rate decision)$']}
+  US_FOMC_MINUTES: {name: FOMC minutes, ccy: USD, group: FOMC minutes, family: minutes_us, weight: 68, unit: '', decimals: 0, hot: 1, scale: 1, step: 0, period: none, numeric: false, match: ['^fomc (meeting )?minutes$']}
+  EZ_ECB_DFR:      {name: ECB deposit rate, ccy: EUR, group: ECB decision, family: policy_eu, weight: 96, unit: '%', decimals: 2, hot: 1, scale: 0.25, step: 0.12, period: none, match: ['^(ecb )?deposit (facility )?rate( decision)?$']}
+  EZ_HICP_YY:      {name: Euro area HICP y/y (flash), ccy: EUR, group: Euro area HICP, family: inflation_eu, weight: 72, unit: '%', decimals: 1, hot: 1, scale: 0.15, step: 0.1, period: month-1, match: ['^cpi flash estimate y/y$', '^inflation rate yoy flash$']}
+  EZ_CORE_HICP_YY: {name: Euro area core HICP y/y (flash), ccy: EUR, group: Euro area HICP, family: inflation_eu, weight: 73, unit: '%', decimals: 1, hot: 1, scale: 0.15, step: 0.1, period: month-1, match: ['^core cpi flash estimate y/y$', '^core inflation rate yoy flash$']}
+
+# Bias model. Each factor is scaled to [-1, +1]; weights per instrument sum to 1 in absolute value.
+# Desk judgement, not fitted to returns. Change them here, not in code.
+bias:
+  lookback_obs: 20
+  corr_obs: 40
+  threshold: 20            # |score| at or above this is Bullish/Bearish
+  event_window_hours: 48   # a >= min_weight catalyst inside this window adds the VOL-EVENT overlay
+  event_min_weight: 80
+  surprise_half_life_days: 10
+  weights:
+    DXY:    {surprise: 0.20, skew: 0.10, y2: 0.20, real: 0.10, usd: 0.25, risk: -0.15}
+    EURUSD: {surprise: -0.20, skew: -0.10, y2: -0.20, eur: 0.35, risk: 0.15}
+    NDX:    {surprise: -0.05, skew: -0.10, y2: -0.15, real: -0.20, ndx: 0.25, risk: 0.25}
+    XAU:    {surprise: -0.10, skew: -0.10, real: -0.30, usd: -0.25, gold: 0.25}
+
+quality_weights: {prior_prints: 25, upcoming_consensus: 15, market_series: 20, corroboration: 15, feed_health: 10, live_quotes: 15}
+
+# Short tags printed beside every number. Anything not listed gets an automatic tag; the full name is on the audit page.
+source_tags: {Trading Economics: TE, Investing.com: INV, Federal Reserve: FED, Reuters poll: RTRS, Reuters: RTRS, Dow Jones / CNBC: DJ, Babypips: BABY,
+  Seeking Alpha / BLS: SA/BLS, Premarket Daily: PMD, Census Bureau: CENSUS, US Dept. of Labor: DOL, Conference Board: CB, Bloomberg via ZeroHedge: BBG/ZH,
+  Forex Factory: FF, BLS schedule: BLS, BEA schedule: BEA, TheStreet Pro: TSP, TD Economics: TD, RSM US: RSM, Eurostat: ESTAT, FinancialJuice: FJ, FJ RSS: FJ-RSS,
+  MarketIntelLabs: MIL, Nasdaq.com / Reuters: NASDAQ.com, Pound Sterling Live: PSL, The Tech Trader: TechTrader, analysisofficial / Newsquawk: NEWSQ}

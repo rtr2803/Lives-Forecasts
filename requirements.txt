@@ -1,0 +1,6 @@
+reportlab>=5.2,<6
+requests>=2.32
+PyYAML>=6.0
+tzdata>=2026.3            # 2026c: Morocco moved to permanent GMT on 20 Sep 2026
+defusedxml>=0.7
+websocket-client>=1.8     # used only when FINANCIALJUICE_WS_URL is set

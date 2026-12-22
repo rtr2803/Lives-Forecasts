@@ -1,0 +1,206 @@
+{
+ "description": "SYNTHETIC",
+ "updated_at": "2026-05-12T15:58:00Z",
+ "records": [
+  {
+   "key": "US_FOMC",
+   "time_utc": "2026-04-29T18:00:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "actual": 3.0,
+    "previous": 3.0
+   }
+  },
+  {
+   "key": "US_FOMC",
+   "time_utc": "2026-04-29T18:00:00Z",
+   "source_class": "press",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "forecast": 3.0
+   }
+  },
+  {
+   "key": "US_NFP",
+   "time_utc": "2026-05-08T12:30:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "actual": 100,
+    "previous": 100,
+    "previous_first": 130
+   },
+   "note": "Synthetic revision used to test the layout."
+  },
+  {
+   "key": "US_NFP",
+   "time_utc": "2026-05-08T12:30:00Z",
+   "source_class": "press",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "actual": 100,
+    "forecast": 140
+   }
+  },
+  {
+   "key": "US_NFP",
+   "time_utc": "2026-05-08T12:30:00Z",
+   "source_class": "aggregator",
+   "source": "Synthetic aggregator",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "forecast": 120
+   }
+  },
+  {
+   "key": "US_UNRATE",
+   "time_utc": "2026-05-08T12:30:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "actual": 4.5,
+    "previous": 4.5
+   }
+  },
+  {
+   "key": "US_UNRATE",
+   "time_utc": "2026-05-08T12:30:00Z",
+   "source_class": "press",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "forecast": 4.4
+   }
+  },
+  {
+   "key": "US_CORE_CPI_MM",
+   "time_utc": "2026-05-12T12:30:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "actual": 0.2,
+    "previous": 0.2
+   }
+  },
+  {
+   "key": "US_CORE_CPI_MM",
+   "time_utc": "2026-05-12T12:30:00Z",
+   "source_class": "press",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "forecast": 0.3
+   }
+  },
+  {
+   "key": "US_RETAIL_CG",
+   "time_utc": "2026-05-14T12:30:00Z",
+   "source_class": "press",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "previous": 0.2
+   }
+  },
+  {
+   "key": "US_CORE_PCE_MM",
+   "time_utc": "2026-05-28T12:30:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {}
+  },
+  {
+   "key": "EZ_CORE_HICP_YY",
+   "time_utc": "2026-06-02T09:00:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {}
+  },
+  {
+   "key": "US_NFP",
+   "time_utc": "2026-06-05T12:30:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {}
+  },
+  {
+   "key": "US_FOMC",
+   "time_utc": "2026-06-17T18:00:00Z",
+   "source_class": "official",
+   "source": "Synthetic agency",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z",
+   "fields": {
+    "previous": 3.0
+   }
+  }
+ ],
+ "estimates": [
+  {
+   "key": "US_CORE_PPI_MM",
+   "time_utc": "2026-05-13T12:30:00Z",
+   "house": "House A",
+   "value": 0.25,
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z"
+  },
+  {
+   "key": "US_CORE_PPI_MM",
+   "time_utc": "2026-05-13T12:30:00Z",
+   "house": "House B",
+   "value": 0.28,
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z"
+  }
+ ],
+ "reactions": [
+  {
+   "key": "US_NFP",
+   "time_utc": "2026-05-08T12:30:00Z",
+   "text": "Synthetic reaction text.",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z"
+  }
+ ],
+ "market_implied": [],
+ "market_notes": [],
+ "press_levels": [],
+ "speakers": [
+  {
+   "time_utc": "2026-05-20T10:00:00Z",
+   "bank": "ECB",
+   "speaker": "Example (President)",
+   "text": "Synthetic scheduled speech.",
+   "stance": "Unknown",
+   "source": "Synthetic press",
+   "url": "https://example.com/synthetic",
+   "retrieved_at": "2026-05-12T15:58:00Z"
+  }
+ ]
+}
