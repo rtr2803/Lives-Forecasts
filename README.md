@@ -45,6 +45,31 @@ Press **API keys** in the window and paste your keys. The app keeps them, unencr
 
 To build it yourself: `pip install pyinstaller==6.22.3 && pyinstaller packaging/ophanim.spec`. It builds for the system you run it on. The workflow builds all three when `packaging/` changes, on a `terminal-v*` tag, or by hand.
 
+## Put it online with Vercel
+
+1. On vercel.com choose **Add New > Project** and import this repository. Leave the build settings alone; `vercel.json` sets them.
+2. Before pressing **Deploy**, add these under **Environment Variables**:
+
+   | Name | Value |
+   |---|---|
+   | `TERMINAL_PASSWORD` | Required, 12 characters or more. The site stays closed without it. |
+   | `LSE_API_KEY` | Live prices and levels |
+   | `FRED_API_KEY` | Yields and macro series |
+
+   `FINANCIALJUICE_API_KEY`, `FINNHUB_API_KEY` and `FMP_API_KEY` work here too.
+3. Open the site. The browser asks for a user name and password: any user name works.
+
+Vercel publishes `main` to the live address, and other branches to preview addresses. After changing a variable, redeploy for it to take effect.
+
+**Keep the password to yourself.** The [London Strategic Edge licence](https://londonstrategicedge.com/licence/) covers personal use only. Showing its data to other people, even free of charge, needs an Enterprise licence. To open the site to others, remove `LSE_API_KEY` first and check the terms of your other sources.
+
+How it differs from the desktop app:
+
+- Prices refresh every 45 seconds instead of tick by tick, because Vercel does not keep a stream open in the background.
+- The report rebuilds when you have the page open and it is more than 15 minutes old, or 90 seconds after a release. The first load after a quiet spell builds a new one, which can take a minute or so.
+- Keys are set in Vercel, not in the window.
+- The desktop app and the site share the LSE limit of 60 calls a minute, so avoid running both at once.
+
 ## Data sources
 
 Everything works without keys, with less coverage. A source that is missing, refused, rate-limited or malformed is recorded on the audit page, and the run carries on.
@@ -92,6 +117,7 @@ src/normalize.py         vendor text to numbers, event names, reference periods
 src/reconcile.py         merges sources, tracks revisions and conflicts
 src/forecast/            factors, correlation regimes, scenario trees, bias, playbooks
 src/terminal.py          desktop terminal: local server, price stream, rebuild loop
+src/web.py, app.py       the same terminal as a password-protected site for Vercel
 src/terminal_ui/         its window (plain HTML, CSS, JavaScript)
 src/pdf/                 drawing kit and page layout (ReportLab)
 packaging/               PyInstaller build of the terminal

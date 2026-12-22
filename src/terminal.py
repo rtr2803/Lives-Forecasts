@@ -116,13 +116,18 @@ class Stream(threading.Thread):
             wait = min(wait * 2, 60)
 
     def snapshot(self) -> dict[str, dict]:
-        out = {k: {"price": t["price"], "ts": t["ts"].isoformat()} for k, t in list(self.ticks.items())}
-        legs = {k: self.ticks[k] for k in DXY_POWERS if k in self.ticks}
-        if len(legs) == len(DXY_POWERS):
-            times = [t["ts"] for t in legs.values()]
-            if max(times) - min(times) <= dt.timedelta(minutes=15):
-                out["DXY"] = {"price": dxy({k: t["price"] for k, t in legs.items()}), "ts": min(times).isoformat()}
-        return out
+        return with_dxy(dict(self.ticks))
+
+
+def with_dxy(ticks: dict[str, dict]) -> dict[str, dict]:
+    """Prices ready for JSON, plus DXY when all six legs were priced at about the same time."""
+    out = {k: {"price": t["price"], "ts": t["ts"].isoformat()} for k, t in ticks.items()}
+    legs = {k: ticks[k] for k in DXY_POWERS if k in ticks}
+    if len(legs) == len(DXY_POWERS):
+        times = [t["ts"] for t in legs.values()]
+        if max(times) - min(times) <= dt.timedelta(minutes=15):
+            out["DXY"] = {"price": dxy({k: t["price"] for k, t in legs.items()}), "ts": min(times).isoformat()}
+    return out
 
 
 def _point(value: DataPoint | None, spec: dict) -> dict | None:
@@ -232,24 +237,26 @@ class Desk:
             self.stream = Stream(cfg["stream_url"], cfg["stream"], key)
             self.stream.start()
 
+    def refresh(self):
+        """Rebuild once and set when the next rebuild is due."""
+        self.busy, upcoming = True, []
+        try:
+            upcoming = [e.time for e in self.build().upcoming]
+        except Exception as exc:                     # keep the window alive and say what happened
+            log.exception("refresh failed")
+            self.error = f"Refresh failed: {type(exc).__name__}." + (" The last good data is still shown." if self.state else "")
+        self.busy = False
+        now = dt.datetime.now(UTC)
+        self.next = None if self.demo else min([now + REFRESH, *(t + dt.timedelta(seconds=90) for t in upcoming if t > now)])
+
     def loop(self):
         while True:
-            self.busy, self.started = True, time.monotonic()
+            self.started = time.monotonic()
             self.wake.clear()
-            upcoming = []
-            try:
-                upcoming = [e.time for e in self.build().upcoming]
-            except Exception as exc:                 # keep the window alive and say what happened
-                log.exception("refresh failed")
-                self.error = f"Refresh failed: {type(exc).__name__}. The last good data is still shown."
-            self.busy = False
+            self.refresh()
             if self.demo:
-                self.next = None
                 return
-            now = dt.datetime.now(UTC)
-            after_release = [t + dt.timedelta(seconds=90) for t in upcoming if t > now]
-            self.next = min([now + REFRESH, *after_release])
-            self.wake.wait((self.next - now).total_seconds())
+            self.wake.wait((self.next - dt.datetime.now(UTC)).total_seconds())
             if not self.urgent:
                 time.sleep(max(0, MIN_GAP - (time.monotonic() - self.started)))
             self.urgent = False

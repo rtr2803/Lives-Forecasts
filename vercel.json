@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "python",
+  "regions": ["lhr1"],
+  "functions": {
+    "app.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{.github,fixtures,packaging,reports,scripts,snapshots,tests}/**"
+    }
+  }
+}

@@ -6,7 +6,7 @@ const VIEWS = {overview: "Overview", calendar: "Upcoming releases", prior: "Past
 const KEY_NOTES = {
   LSE_API_KEY: "London Strategic Edge. Live prices, levels, calendar, positioning. Free plan.", FRED_API_KEY: "FRED. Yields and macro series. Free.",
   FINANCIALJUICE_API_KEY: "FinancialJuice. Real-time wire. Paid.", FINNHUB_API_KEY: "Finnhub. Calendar cross-check. Paid plan.", FMP_API_KEY: "Financial Modeling Prep. Second quote source."};
-let state = null, live = {ticks: {}, status: "Starting"}, view = "overview", chosen = "XAU", opened = new Set(), offline = false;
+let state = null, live = {ticks: {}, status: "Starting"}, view = "overview", chosen = "XAU", opened = new Set(), offline = false, due = 0;
 
 // Every value is inserted as text, so vendor strings can never become markup.
 function h(tag, attrs, ...children) {
@@ -197,7 +197,7 @@ function drawMain() {
 function drawFrame() {
   $("tabs").replaceChildren(...Object.entries(VIEWS).map(([k, name]) => h("button", {type: "button", role: "tab", "aria-selected": String(k === view), onclick: () => { view = k; draw(); }}, name)));
   const r = state.report, notes = [];
-  if (offline) notes.push("The terminal program is not responding. Start it again to resume.");
+  if (offline) notes.push(state.hosted ? "The server did not answer. Trying again." : "The terminal program is not responding. Start it again to resume.");
   if (state.error) notes.push(state.error);
   if (r && r.kind === "captured") notes.push(`Snapshot from ${utcStamp(r.as_of)}. Prices and dates do not update.`);
   if (r && r.kind === "synthetic") notes.push("Synthetic test data. Every number here is invented.");
@@ -208,8 +208,8 @@ function drawFrame() {
 }
 function drawStatus() {
   const s = offline ? "Disconnected" : live.busy ? "Updating" : live.status;
-  $("status").textContent = s === "Live" ? "Live prices" : s;
-  $("status").className = "status " + (s === "Live" ? "live" : s === "Snapshot" ? "snap" : /Stopped|Disconnected|Reconnecting/.test(s) ? "bad" : "");
+  $("status").textContent = s === "Live" ? "Live prices" : s === "Polled" ? `Prices every ${state.poll} s` : s;
+  $("status").className = "status " + (s === "Live" || s === "Polled" ? "live" : s === "Snapshot" ? "snap" : /Stopped|Disconnected|Reconnecting|unavailable/.test(s) ? "bad" : "");
   $("refresh").disabled = live.busy; $("refresh").textContent = live.busy ? "Updating" : "Refresh";
 }
 function tickClocks() {
@@ -226,14 +226,23 @@ const post = async (path, body) => {
   if (!r.ok) throw new Error(reply.error || "The request failed.");
   return reply;
 };
+// The desktop app is asked every second. A hosted copy is asked every state.poll seconds, and not at all while the tab is hidden.
 async function poll() {
-  try {
+  const waiting = state && state.hosted && (document.hidden || Date.now() < due);
+  if (!waiting) try {
+    const stale = state && state.hosted && new Date(state.next) <= new Date();
+    if (stale) { live.busy = true; drawStatus(); }
+    if (!state || stale) { state = await get("/api/state"); draw(); }
     live = await get("/api/ticks");
     const back = offline;
     offline = false;
-    if (!state || state.version !== live.version || back) { state = await get("/api/state"); draw(); } else { drawStatus(); if (Object.keys(live.ticks).length) drawCards(); }
+    if (state.version !== live.version || back) { state = await get("/api/state"); draw(); } else { drawStatus(); if (Object.keys(live.ticks).length) drawCards(); }
+    due = Date.now() + 1000 * (state.poll || 0);
   } catch (e) {
+    due = Date.now() + 15000;
+    live.busy = false;
     if (!offline && state) { offline = true; drawFrame(); drawStatus(); }
+    if (!state) await new Promise(r => setTimeout(r, 5000));
   }
   setTimeout(poll, 1000);
 }

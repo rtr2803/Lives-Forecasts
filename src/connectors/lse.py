@@ -218,6 +218,18 @@ def _quotes(ctx: Context, api: Client, bars: dict[str, list[Bar]], out: Bundle):
             api.fails.append("DXY quote: the six FX prices are more than 15 minutes apart")
 
 
+def poll(ctx: Context) -> tuple[dict[str, dict], str]:
+    """Newest price for each card, for hosts that cannot hold a stream open. Returns (prices, first problem)."""
+    api, out, prices = Client(ctx, ctx.settings.secret("LSE_API_KEY")), Bundle(), {}
+    try:
+        for key in (*DXY_POWERS, "XAU", "NQ"):
+            if got := _last(ctx, api, key, out):
+                prices[key] = {"price": got[0], "ts": got[1]}
+    except Unreachable as exc:
+        return {}, str(exc)
+    return prices, ctx.redact([*api.fails, *out.schema_issues, ""][0])
+
+
 def _yields(ctx: Context, api: Client, out: Bundle):
     url, since = DOCS + "bond-yields/", (ctx.as_of.date() - dt.timedelta(days=150)).isoformat()
     for symbol in ctx.section("lse")["yields"]:
