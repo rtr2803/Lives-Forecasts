@@ -1,0 +1,36 @@
+name: Terminal app
+
+# Builds the double-click app for each system. Windows and macOS minutes count 2x and 10x on private repositories,
+# so a push only builds when the packaging itself changes. Otherwise start it by hand or push a terminal-v* tag.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "arena/**"]
+    tags: ["terminal-v*"]
+    paths: ["packaging/**", ".github/workflows/terminal.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, name: OphanimTerminal-Windows, file: OphanimTerminal.exe}
+          - {os: macos-latest, name: OphanimTerminal-macOS-AppleSilicon, file: OphanimTerminal}
+          - {os: ubuntu-22.04, name: OphanimTerminal-Linux, file: OphanimTerminal}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: requirements*.txt}
+      - run: pip install -r requirements.txt pyinstaller==6.22.3
+      - run: pyinstaller --noconfirm packaging/ophanim.spec
+      - name: Start the app and check that it serves the window, the data and the PDF
+        shell: bash
+        run: ./dist/${{ matrix.file }} --self-test
+      - uses: actions/upload-artifact@v4
+        with: {name: "${{ matrix.name }}", path: "dist/${{ matrix.file }}", if-no-files-found: error, retention-days: 90}

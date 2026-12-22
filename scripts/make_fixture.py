@@ -23,6 +23,63 @@ MONTHLY = {"PAYEMS": (150000, 100, False), "UNRATE": (4.5, 0, False), "CES050000
            "PCEPI": (120, .2, True), "PCEPILFE": (120, .2, True), "PPIFIS": (140, .2, True), "PPIFES": (140, .2, True), "RSAFS": (700000, .3, True),
            "JTSJOL": (7000, 10, False)}
 
+# London Strategic Edge symbols: (query fragment, start, daily noise in percent, beta to the USD factor, decimals)
+LSE = {"EUR_USD": ("market=forex&symbol=EUR_USD", 1.2, .25, -.35, 5), "USD_JPY": ("market=forex&symbol=USD_JPY", 120, .3, .35, 3),
+       "GBP_USD": ("market=forex&symbol=GBP_USD", 1.4, .25, -.3, 5), "USD_CAD": ("market=forex&symbol=USD_CAD", 1.3, .2, .25, 5),
+       "USD_SEK": ("market=forex&symbol=USD_SEK", 9, .3, .4, 5), "USD_CHF": ("market=forex&symbol=USD_CHF", .9, .25, .3, 5),
+       "XAU": ("market=commodities&symbol=XAU%2FUSD", 1000, .7, -.5, 2), "XAG": ("market=commodities&symbol=XAG%2FUSD", 10, 1.2, -.6, 3),
+       "WTI": ("market=commodities&symbol=WTICO%2FUSD", 50, 1.5, -.1, 2), "NDX": ("market=indices&symbol=NDX", 10000, .9, -.2, 2),
+       "VIX": ("market=indices&symbol=VIX", 15, 3, .5, 2), "VXN": ("market=indices&symbol=VXN", 20, 3, .5, 2),
+       "GVZ": ("market=indices&symbol=GVZ", 16, 2, .3, 2), "NQ": ("market=futures&symbol=NASDAQ100", 10050, .9, -.2, 2),
+       "ES": ("market=futures&symbol=SP500", 3000, .7, -.2, 2)}
+
+
+def lse(save, rng) -> None:
+    """Same shapes as the vendor's documentation, invented numbers."""
+    days = [DAY - dt.timedelta(days=n) for n in range(390, -1, -1) if (DAY - dt.timedelta(days=n)).weekday() < 5]
+    shared = [rng.gauss(0, 1) for _ in days]
+    for name, (query, value, noise, beta, places) in LSE.items():
+        rows = ['"time","open","high","low","close","volume","trades","date"']
+        for day, usd in zip(days, shared):
+            start, value = value, value * (1 + (beta * usd + rng.gauss(0, noise)) / 100)
+            high, low = max(start, value) * (1 + abs(rng.gauss(0, noise)) / 200), min(start, value) * (1 - abs(rng.gauss(0, noise)) / 200)
+            cells = ",".join(f"{v:.{places}f}" for v in (start, high, low, value))
+            rows.append(f'"{day} 00:00:00",{cells},0,100,"{day}"')
+        save(f"lse_{name}.csv", "\n".join(rows) + "\n", f"{query}&timeframe=1d")
+        if name in ("XAU", "NDX") or "_" in name:
+            candles = [{"time": f"2026-05-12 15:{m}:00", "open": value, "high": value, "low": value, "close": round(value, places), "volume": 0, "trades": 5}
+                       for m in (56, 57)]
+            save(f"lse_{name}_1m.json", json.dumps({"data": "candles", "rows": candles}), f"{query}&timeframe=1m")
+    for symbol, value in (("US2Y", 3.0), ("US10Y", 3.5), ("DE2Y", 1.5), ("DE10Y", 2.0)):
+        rows = ['"id","symbol","date","open","high","low","close"']
+        for i, day in enumerate(days[-40:]):
+            value = round(value + rng.gauss(0, .03), 3)
+            rows.append(f'{i},"{symbol}","{day}",{value},{value},{value},{value}')
+        save(f"lse_{symbol}.csv", "\n".join(rows) + "\n", f"dataset=bond_yields&symbol={symbol}&")
+    rows = ['"symbol","bucket","date","field","value"']
+    for day in days[-10:]:
+        mid = 7 + rng.gauss(0, .2)
+        rows += [f'"EURUSD_1M_ATM","implied_vol","{day}","{f}",{v:.3f}' for f, v in (("ask", mid + .1), ("bid", mid - .1))]
+    save("lse_fxvol.csv", "\n".join(rows) + "\n", "dataset=fx_derivatives")
+    rows = ['"symbol","date","name","open_interest","noncomm_long","noncomm_short","change_noncomm_long","change_noncomm_short"',
+            '"DX","2026-05-05","US Dollar Index (DX)",40000,20000,15000,1000,-500', '"6E","2026-05-05","Euro FX (6E)",700000,200000,230000,-4000,3000',
+            '"NQ","2026-05-05","Nasdaq 100 (NQ)",250000,70000,60000,2000,1000', '"GC","2026-05-05","Gold (GC)",500000,250000,60000,-8000,1500']
+    save("lse_cot.csv", "\n".join(rows) + "\n", "dataset=cot")
+    rows = ['"id","date","time","datetime","region_code","event","period_hint","actual","previous","consensus","forecast"']
+    for i, (when, region, event, *values) in enumerate((
+            ("2026-05-08 12:30:00", "US", "Non Farm Payrolls", "100K", "100K", "125K", "110K"),
+            ("2026-05-12 12:30:00", "US", "Core Inflation Rate MoM", "0.2%", "0.2%", "0.3%", "0.3%"),
+            ("2026-05-12 12:30:00", "US", "CPI (YoY)", "2.5%", "2.6%", "2.6%", "2.5%"),
+            ("2026-05-14 12:30:00", "US", "Retail Sales Control Group MoM", None, "0.2%", "0.3%", "0.4%"),
+            ("2026-05-15 14:00:00", "US", "Michigan Consumer Sentiment", None, "70", "71", "70.5"),
+            ("2026-05-20 18:00:00", "US", "FOMC Minutes", None, None, None, None),
+            ("2026-05-14 17:00:00", "US", "Fed Example Speech", None, None, None, None),
+            ("2026-06-02 09:00:00", "EA", "Core Inflation Rate YoY Flash", None, "2.0%", "2.1%", "2.1%"),
+            ("2026-05-13 06:00:00", "GB", "GDP MoM", "0.1%", "0.1%", "0.1%", "0.1%"))):
+        cells = ",".join("\\N" if v is None else f'"{v}"' for v in values)
+        rows.append(f'{i},"{when[:10]}","","{when}","{region}","{event}",\\N,{cells}')
+    save("lse_calendar.csv", "\n".join(rows) + "\n", "dataset=economic_calendar")
+
 
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
@@ -55,6 +112,8 @@ def main() -> None:
         series(sid, rows)
     saturdays = [dt.date(2026, 5, 2) - dt.timedelta(days=7 * n) for n in range(20, -1, -1)]
     series("ICSA", [(d, 200000 + 1000 * rng.randint(-9, 9)) for d in saturdays])
+
+    lse(save, random.Random(11))
 
     def ff(title, ccy, when, forecast="", previous=""):
         return {"title": title, "country": ccy, "date": when, "impact": "High", "forecast": forecast, "previous": previous}
@@ -96,6 +155,7 @@ def main() -> None:
     (OUT / "ledger.json").write_text(json.dumps(ledger, indent=1), encoding="utf-8")
     (OUT / "manifest.json").write_text(json.dumps({
         "kind": "synthetic", "as_of": AS_OF, "label": "SYNTHETIC FIXTURE - not market data", "curated": "ledger.json",
+        "placeholder_keys": {"LSE_API_KEY": "synthetic"},
         "note": "All values were generated by scripts/make_fixture.py. One feed fails and one calendar row is malformed on purpose.", "routes": routes}, indent=1),
         encoding="utf-8")
 

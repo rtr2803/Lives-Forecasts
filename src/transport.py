@@ -42,19 +42,23 @@ class Response:
             raise SchemaError(f"expected JSON, got {self.text[:40]!r}") from exc
 
 
+def _error_code(body: str) -> str:
+    try:
+        payload = json.loads(body)
+        err = payload.get("error")
+        code = err.get("code", "") if isinstance(err, dict) else err or payload.get("code") or ""
+    except (ValueError, AttributeError):
+        return ""
+    return f" {str(code)[:80]}" if code else ""
+
+
 def _check(status: int, body: str) -> None:
     if status in (401, 402, 403):
-        code = ""
-        try:
-            err = json.loads(body).get("error")
-            code = err.get("code", "") if isinstance(err, dict) else str(err or "")
-        except (ValueError, AttributeError):
-            pass
-        raise AuthError(f"HTTP {status}{' ' + code[:80] if code else ''}")
+        raise AuthError(f"HTTP {status}{_error_code(body)}")
     if status == 429:
-        raise RateLimited("HTTP 429 rate limited")
-    if status >= 400:
-        raise FetchError(f"HTTP {status}")
+        raise RateLimited(f"HTTP 429 rate limited{_error_code(body)}")
+    if status >= 300:
+        raise FetchError(f"HTTP {status}{_error_code(body)}")
 
 
 class LiveTransport:
@@ -75,7 +79,7 @@ class LiveTransport:
             wait = self.backoff * 2 ** attempt
             try:
                 r = self.session.get(url, params={**(params or {}), **(secrets or {})}, headers=headers,
-                                     timeout=self.timeout)
+                                     timeout=self.timeout, allow_redirects=not headers)     # a redirect would forward a key sent in a header
                 if r.status_code < 500:
                     _check(r.status_code, r.text)
                     r.encoding = r.encoding if "charset" in r.headers.get("Content-Type", "") else "utf-8"

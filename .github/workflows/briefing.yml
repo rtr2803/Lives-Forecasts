@@ -43,6 +43,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - name: Live run
         env:
+          LSE_API_KEY: ${{ secrets.LSE_API_KEY }}
           FINANCIALJUICE_API_KEY: ${{ secrets.FINANCIALJUICE_API_KEY }}
           FINANCIALJUICE_WS_URL: ${{ secrets.FINANCIALJUICE_WS_URL }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}

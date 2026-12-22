@@ -14,7 +14,8 @@ from ..forecast.factors import surprise_units
 from ..forecast.scenarios import INSTRUMENTS, VOL, Tree
 from ..models import NA, DataPoint, MacroEvent
 from ..normalize import format_value
-from ..reconcile import session_moves
+from ..reconcile import Move, session_moves
+from ..roles import pick
 from ..timeutil import CASABLANCA, NEW_YORK, UTC, tzdata_version
 from .draw import (
     AMBER,
@@ -278,14 +279,15 @@ class Renderer:
         if value is not None and abs(value) >= .1:
             real += (" Higher real yields support the dollar and raise the cost of holding gold and long-duration tech." if value > 0 else
                      " Lower real yields weaken the dollar's carry and ease pressure on gold and long-duration tech.")
-        risk = f"VIX {last('VIXCLS', '{:.2f}')}. High-yield spread {last('BAMLH0A0HYM2')}. Nasdaq 100 {last('NASDAQ100', '{:,.0f}')}, {r.factors['ndx'].detail}."
+        vix, ndx = pick(s, "vix")[0].id, pick(s, "ndx")[0].id
+        risk = f"VIX {last(vix, '{:.2f}')}. High-yield spread {last('BAMLH0A0HYM2')}. Nasdaq 100 {last(ndx, '{:,.0f}')}, {r.factors['ndx'].detail}."
         risk_text = span(risk) + "".join(" " + span(n.text) + self.cite(n.source, n.url, n.retrieved_at) for _, n in r.bundle.market_notes)
 
         t = Table(d, [120, 452, 112, 110], ["Channel", "What it shows now", "Current pull", "Source and retrieval"])
         t.head()
         rows = [("Real yields", para(span(real), 8.2, raw=True), self._pull("real"), ("DFII10", "DGS10")),
                 ("Fed and ECB rate expectations", para(rate_text, 8.2, raw=True), self._pull("y2", "skew"), ("DFEDTARU", "ECBDFR", "DGS2")),
-                ("Liquidity and risk sentiment", para(risk_text, 8.2, raw=True), self._pull("risk"), ("VIXCLS", "BAMLH0A0HYM2", "NASDAQ100"))]
+                ("Liquidity and risk sentiment", para(risk_text, 8.2, raw=True), self._pull("risk"), (vix, "BAMLH0A0HYM2", ndx))]
         for name, body, pull, sids in rows:
             t.row([para(name, 8.6, TEXT, SEMI), body, self._arrows(pull), tagged(*sids)])
         d.y -= 10
@@ -307,16 +309,17 @@ class Renderer:
         x0, y = MARGIN + 150, d.y - 30
         for j, col in enumerate(reg.columns):
             d.text(x0 + j * 65 + 30, y, col, 7.4, MUTED, SEMI, "c")
-        for label, row in reg.matrix:
+        for i, (label, row) in enumerate(reg.matrix):
             y -= 17
             d.text(MARGIN + 9, y + 1, label, 8, TEXT, SEMI)
             for j, v in enumerate(row):
                 strong = v is not None and abs(v) >= .2
                 color = MUTED if not strong else GREEN if v > 0 else RED
                 d.rect(x0 + j * 65 + 2, y - 4, 57, 14, TINT[color] if strong else RAISED, None, 1.5)
-                d.text(x0 + j * 65 + 30, y, "same" if v is None and label.startswith(("Broad", "Nasdaq")) and j in (0, 4) else "n/a" if v is None else f"{v:+.2f}",
+                d.text(x0 + j * 65 + 30, y, "same" if (i, j) in ((0, 0), (2, 4)) else "n/a" if v is None else f"{v:+.2f}",
                        7.8, color, MONO, "c")
-        d.text(MARGIN + 9, y - 16, "Tinted cells have a correlation of 0.20 or more. Broad USD stands in for DXY; the gold row is the Nasdaq QGLDI index.", 7, MUTED)
+        note = f" Stand-ins: {' and '.join(reg.proxies)}." if reg.proxies else ""
+        d.text(MARGIN + 9, y - 16, "Tinted cells have a correlation of 0.20 or more." + note, 7, MUTED)
         x = MARGIN + 490
         d.panel(x, d.y, WIDTH - 490, 126, "What the regime means")
         d.block(text, x + 9, d.y - 22, WIDTH - 508)
@@ -381,22 +384,24 @@ class Renderer:
                     span(f"{abs(units):.1f} units", MUTED, None, 7), 8, raw=True)
 
     @staticmethod
-    def move(label: str, value: float) -> str:
-        value = round(value, 0 if label == "2Y" else 2) + 0.0
-        text = (f"{value:+.0f}bp" if label == "2Y" else f"{value:+.2f}%") if value else "0bp" if label == "2Y" else "0.00%"
+    def move(m: Move) -> str:
+        value = round(m.value, 0 if m.unit == "bp" else 2) + 0.0
+        text = (f"{value:+.0f}bp" if m.unit == "bp" else f"{value:+.2f}%") if value else "0bp" if m.unit == "bp" else "0.00%"
         return span(text, GREEN if value > 0 else RED if value < 0 else MUTED, MONO, 7.4)
 
     def reaction(self, events):
         r, lead = self.r, events[0]
         moves = session_moves(lead, r.bundle.series)
-        known = [(k, v) for k, v in moves.items() if v is not None]
+        known = [m for m in moves if m.value is not None]
         text = span("Market reaction. ", AMBER, SEMI)
         if known:
             at = max(s.retrieved_at for s in r.bundle.series.values())
-            text += span("Session: ", MUTED)
-            text += "  ".join(span(k + " ", TEXT) + self.move(k, v) for k, v in known)
-            missing = [k for k, v in moves.items() if v is None]
-            text += span(f"  ({', '.join(missing)} {NA})" if missing else "", MUTED, None, 7) + span(f" [FRED {stamp(at)}]. ", MUTED, MONO, 6.4)
+            still_open = r.as_of.astimezone(NEW_YORK) < lead.time.astimezone(NEW_YORK).replace(hour=17, minute=0)
+            text += span("Session so far: " if still_open else "Session: ", MUTED)
+            text += "  ".join(span(m.label + " ", TEXT) + self.move(m) for m in known)
+            origin = "+".join(sorted({m.source for m in known}))
+            missing = [m.label for m in moves if m.value is None]
+            text += span(f"  ({', '.join(missing)} {NA})" if missing else "", MUTED, None, 7) + span(f" [{origin} {stamp(at)}]. ", MUTED, MONO, 6.4)
         else:
             text += span(f"Session moves {NA}. ", MUTED)
         for item in (e.reaction for e in events if e.reaction):
@@ -469,6 +474,21 @@ class Renderer:
                        para(s.text, 8), para(s.stance, 7.8, tone), para(f"{self.tag(s.source, s.url, s.retrieved_at)} {stamp(s.retrieved_at)}", 6.4, MUTED, MONO)])
         d.y -= 8
 
+    def readings(self):
+        r, d = self.r, self.d
+        if not r.bundle.readings:
+            return
+        d.section("1d", "Positioning, volatility and rate spreads", "Context from London Strategic Edge. Not part of the bias score.", 100)
+        t = Table(d, [156, 72, 106, 232, 74, 154], ["Measure", "Latest", "Change", "What it means", "Date", "Source"])
+        t.head()
+        for group, items in itertools.groupby(r.bundle.readings, key=lambda x: x.group):
+            t.full(para(group, 8, AMBER, SEMI), keep=22)
+            for x in items:
+                self.tag(x.source, x.url, x.retrieved_at, "vendor")
+                t.row([para(x.label, 8, TEXT, SEMI), para(x.value, 8.4, TEXT, MONO_B), para(x.change or NA, 7.6, TEXT if x.change else MUTED),
+                       para(x.meaning, 7.8), para(f"{x.as_of:%d %b %Y}", 7, MUTED, MONO), para(f"{x.source} {stamp(x.retrieved_at)}", 6.2, MUTED, MONO)])
+        d.y -= 8
+
     def headlines(self):
         r, d = self.r, self.d
         items = sorted(r.bundle.headlines, key=lambda h: h.time, reverse=True)[:8]
@@ -515,7 +535,7 @@ class Renderer:
                 d.text(x + 212, y, level.value, 7.8, AMBER, SEMI, "r")
             else:
                 d.text(x + 212, y, level.value, 8.2, TEXT, MONO_B, "r")
-                d.text(x + 146, y, level.source.removeprefix("FRED:"), 6.2, MUTED, MONO, "r")
+                d.text(x + 146, y, level.source.removeprefix("FRED:").removeprefix("LSE:"), 6.2, MUTED, MONO, "r")
         y -= 17
         d.text(x, y, "Press-reported levels (reference, not a feed)", 8.8, AMBER, SEMI)
         if not b.press:
@@ -559,7 +579,7 @@ class Renderer:
         points = s.points[-60:]
         values = [v for _, v in points]
         low, high = min(values), max(values)
-        fmt = "{:.4f}" if high < 10 else "{:,.0f}" if high > 1000 else "{:.2f}"
+        fmt = b.fmt
         d.text(x, top - 9, f"{b.history_label}, last {len(points)} observations", 7.4, MUTED)
         d.text(x + w, top - 9, f"{s.source} {stamp(s.retrieved_at)}", 6.2, MUTED, MONO, "r")
         base, height, width = top - h + 11, h - 30, w - 40
@@ -591,7 +611,8 @@ class Renderer:
             t.row([para(h.connector, 8.2, TEXT, SEMI), (12, lambda d, x, top, w, word=word, color=color: d.tag(x, top - 10.5, word, color, w=52)),
                    para(h.detail, 8), para(str(h.records), 7.8, TEXT, MONO), para(stamp(h.retrieved_at) if h.retrieved_at else "none", 7.2, MUTED, MONO)])
         d.y -= 8
-        unlocks = {"FINANCIALJUICE_API_KEY": "real-time wire calendar and news", "FRED_API_KEY": "the FRED JSON API (public CSV is used without it)",
+        unlocks = {"LSE_API_KEY": "live prices, sourced key levels, a consensus calendar, positioning and yields (free plan)",
+                   "FINANCIALJUICE_API_KEY": "real-time wire calendar and news", "FRED_API_KEY": "the FRED JSON API (public CSV is used without it)",
                    "FINNHUB_API_KEY": "a vendor calendar cross-check (paid plan)", "FMP_API_KEY": "live quotes and sourced key levels"}
         missing = [f"{n}: would add {unlocks[n]}." for n in r.settings.missing_keys]
         half = (WIDTH - 8) / 2
@@ -632,6 +653,11 @@ class Renderer:
                 self.tag(s.source, s.url, s.retrieved_at, "official data")
             t.row([para(label, 8, TEXT, SEMI), para(value, 8, TEXT if s else MUTED, MONO), para(f"{s.last[0]:%d %b %Y}" if s else "none", 7.4, MUTED, MONO),
                    para(f"FRED:{sid}", 7, MUTED, MONO), para(f"{s.retrieved_at:%d %b %Y %H:%M} UTC" if s else "none", 7.4, MUTED, MONO)])
+        for s in (s for sid, s in r.bundle.series.items() if sid.startswith("LSE_")):
+            self.tag(s.source, s.url, s.retrieved_at, "vendor")
+            v = s.last[1]
+            t.row([para(s.source.removeprefix("LSE:"), 8, TEXT, SEMI), para(f"{v:,.2f}" if v >= 10 else f"{v:.4f}", 8, TEXT, MONO),
+                   para(f"{s.last[0]:%d %b %Y}", 7.4, MUTED, MONO), para(s.source, 7, MUTED, MONO), para(f"{s.retrieved_at:%d %b %Y %H:%M} UTC", 7.4, MUTED, MONO)])
         d.y -= 6
 
     def source_index(self):
@@ -639,7 +665,7 @@ class Renderer:
         d.section("5d", "Source index", "Tags used in this report, with every page a figure was taken from.", 60)
         t = Table(d, [74, 160, 92, 362, 106], ["Tag", "Source", "Type", "Link", "Retrieved"])
         t.head()
-        rows = [(code, name, kind, url, at) for (name, url), (code, at, kind) in self.tag.used.items() if not name.startswith("FRED:")]
+        rows = [(code, name, kind, url, at) for (name, url), (code, at, kind) in self.tag.used.items() if not name.startswith(("FRED:", "LSE:"))]
         for code, name, kind, url, at in sorted(rows, key=lambda x: (x[0].lower(), x[1], x[3])):
             shown = url.removeprefix("https://").removeprefix("www.")
             shown = shown if len(shown) <= 92 else shown[:89] + "..."
@@ -647,6 +673,18 @@ class Renderer:
             t.row([para(code, 7.2, AMBER, MONO), para(name, 7.8), para(kind.replace("_", " ").capitalize() or "Press", 7.6, MUTED), para(link, 7, raw=True),
                    para(f"{at:%d %b %H:%M} UTC", 7, MUTED, MONO)])
         d.y -= 6
+
+    def price_note(self) -> str:
+        series, notes = self.r.bundle.series, []
+        if pick(series, "usd")[0].traded:
+            notes.append("DXY is computed from six London Strategic Edge FX rates with the ICE index formula. It tracks the index closely but is not the ICE print.")
+        else:
+            notes.append("Without a price feed, DXY direction uses the Fed broad dollar index. It is not the traded price, so no DXY level is taken from it.")
+        if pick(series, "gold")[0].traded:
+            notes.append("Gold uses XAU/USD spot.")
+        else:
+            notes.append("Gold direction uses the Nasdaq QGLDI index. It is not the traded price, so no XAU/USD level is taken from it.")
+        return " ".join(notes)
 
     def method(self):
         d, note = self.d, self.r.settings.cfg["bias"]
@@ -657,8 +695,7 @@ class Renderer:
              "The weights are desk judgement in config/pipeline.yaml. They are not fitted or back-tested."),
             ("Event overlay", f"Volatility-Event appears when a release weighted {note['event_min_weight']} or more is due within "
              f"{note['event_window_hours']} hours. It says nothing about direction."),
-            ("Proxies", "Without a quote feed, DXY direction uses the Fed broad dollar index, and gold direction uses the Nasdaq QGLDI index. "
-             "Neither is the traded price, so no level for DXY or XAU/USD is taken from them."),
+            ("Prices", self.price_note()),
             ("Revisions", "Previous values use the latest vintage from the agency or FRED. The first print is shown next to it when they differ."),
         ]
         if self.r.kind != "live":
@@ -677,6 +714,7 @@ class Renderer:
         self.channels()
         self.correlations()
         self.headlines()
+        self.readings()
         self.scorecard()
         self.calendar()
         self.speakers()

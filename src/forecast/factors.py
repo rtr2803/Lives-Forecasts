@@ -7,6 +7,7 @@ import statistics
 from dataclasses import dataclass
 
 from ..models import MacroEvent, Series
+from ..roles import pick
 
 
 @dataclass
@@ -42,9 +43,8 @@ def trend(series: Series | None, pct: bool, lookback: int) -> tuple[float, float
     return (move, move / (sd * math.sqrt((n - 1) * (2 * n - 1) / (6 * n)))) if sd else (move, 0.0)
 
 
-MARKET = {"y2": ("DGS2", "2Y yield", False), "real": ("DFII10", "10Y real yield", False),
-          "usd": ("DTWEXBGS", "Broad USD trend", True),
-          "eur": ("DEXUSEU", "EUR/USD trend", True), "ndx": ("NASDAQ100", "Nasdaq 100 trend", True), "gold": ("NASDAQQGLDI", "Gold proxy trend", True)}
+MARKET = {"y2": ("{} yield", False), "real": ("{} yield", False), "usd": ("{} trend", True),          # role: (label, percent moves?)
+          "eur": ("{} trend", True), "ndx": ("{} trend", True), "gold": ("{} trend", True)}
 
 
 def surprise_units(event: MacroEvent, spec: dict) -> float | None:
@@ -86,21 +86,22 @@ def build_factors(events: list[MacroEvent], series: dict[str, Series], cfg: dict
     out["skew"] = Factor("skew", "Estimate skew (next 7d)", sum(w * s for w, s in skews) / sum(w for w, _ in skews) if skews else None,
                          f"{len(skews)} event(s) with 2+ house estimates", "Desk ledger", as_of.date())
 
-    for key, (sid, label, pct) in MARKET.items():
-        result, data = trend(series.get(sid), pct, n), series.get(sid)
+    for key, (label, pct) in MARKET.items():
+        choice, data = pick(series, key)
+        label, result = label.format(choice.short.removesuffix(" yield")), trend(data, pct, n)
         if result is None:
-            out[key] = Factor(key, label, None, "Source unavailable", f"FRED:{sid}")
+            out[key] = Factor(key, label, None, "Source unavailable", f"FRED:{choice.id}")
             continue
         move, z = result
         text = f"{move:+.1f}%" if pct else f"{move * 100:+.0f}bp"
         out[key] = Factor(key, label, clip(z / 2), f"{text} vs {n}-day average", data.source, data.last[0])
 
-    parts = [(sign, trend(series.get(sid), pct, n), series.get(sid))
-             for sign, sid, pct in ((-1, "VIXCLS", False), (1, "NASDAQ100", True), (-1, "BAMLH0A0HYM2", False))]
+    inputs = ((-1, pick(series, "vix")[1], False), (1, pick(series, "ndx")[1], True), (-1, series.get("BAMLH0A0HYM2"), False))
+    parts = [(sign, trend(data, pct, n), data) for sign, data, pct in inputs]
     ready = [(sign * result[1], data) for sign, result, data in parts if result]
     out["risk"] = Factor("risk", "Risk appetite", clip(sum(z for z, _ in ready) / len(ready) / 2) if ready else None,
                          "VIX, NDX, HY spread: " + (f"{len(ready)}/3 usable" if ready else "none"),
-                         "FRED", min(d.last[0] for _, d in ready) if ready else None)
+                         "+".join(sorted({d.source.split(":")[0] for _, d in ready})) or "FRED", min(d.last[0] for _, d in ready) if ready else None)
     return out
 
 
@@ -119,13 +120,14 @@ def correlation(a: Series | None, b: Series | None, a_pct: bool, b_pct: bool, ob
     return statistics.correlation(x, y), len(x)
 
 
-ROWS = [("Broad USD (DXY proxy)", "DTWEXBGS", True), ("EUR/USD", "DEXUSEU", True), ("Nasdaq 100", "NASDAQ100", True), ("Gold proxy", "NASDAQQGLDI", True)]
-COLS = [("Broad USD", "DTWEXBGS", True), ("2Y yield", "DGS2", False), ("10Y real", "DFII10", False), ("VIX", "VIXCLS", False), ("Nasdaq 100", "NASDAQ100", True)]
+ROWS = ("usd", "eur", "ndx", "gold")
+COLS = (("usd", True), ("y2", False), ("real", False), ("vix", False), ("ndx", True))      # role, percent moves?
 
 
 @dataclass
 class Regimes:
     matrix: list[tuple[str, list[float | None]]]
+    proxies: list[str]           # rows that stand in for a traded price
     columns: list[str]
     obs: int
     gold: str                    # inverse | usd_only | yield_only | decoupled | unknown
@@ -136,13 +138,14 @@ class Regimes:
 
 def build_regimes(series: dict[str, Series], obs: int) -> Regimes:
     matrix, used = [], 0
-    for label, a, a_pct in ROWS:
+    chosen = {role: pick(series, role) for role in {*ROWS, *(c for c, _ in COLS)}}
+    for a in ROWS:
         row = []
-        for _, b, b_pct in COLS:
-            result = None if a == b else correlation(series.get(a), series.get(b), a_pct, b_pct, obs)
+        for b, pct in COLS:
+            result = None if a == b else correlation(chosen[a][1], chosen[b][1], True, pct, obs)
             used = max(used, result[1] if result else 0)
             row.append(result[0] if result else None)
-        matrix.append((label, row))
+        matrix.append((chosen[a][0].short, row))
     gold_usd, gold_real, ndx_2y = matrix[3][1][0], matrix[3][1][2], matrix[2][1][1]
     if gold_usd is None or gold_real is None:
         gold, gold_text = "unknown", "Gold correlation inputs unavailable; inverse USD/yield link assumed, not confirmed."
@@ -159,4 +162,5 @@ def build_regimes(series: dict[str, Series], obs: int) -> Regimes:
         word = {"good_is_bad": "Strong data hurts tech through yields", "good_is_good": "Strong data helps tech through growth",
                 "mixed": "No stable equity/rates link"}[equity]
         equity_text = f"{word} (Nasdaq 100 vs 2Y yield {ndx_2y:+.2f})."
-    return Regimes(matrix, [c[0] for c in COLS], used, gold, gold_text, equity, equity_text)
+    proxies = [chosen[a][0].label for a in ROWS if not chosen[a][0].traded]
+    return Regimes(matrix, proxies, [chosen[c][0].short for c, _ in COLS], used, gold, gold_text, equity, equity_text)

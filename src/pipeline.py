@@ -23,7 +23,7 @@ from .forecast.factors import Factor, Regimes, build_factors, build_regimes
 from .forecast.scenarios import Tree, build_tree
 from .models import Bundle, MacroEvent
 from .pdf.render import render
-from .reconcile import Conflict, reconcile
+from .reconcile import Conflict, merge_speakers, reconcile
 from .timeutil import CASABLANCA, UTC, assert_current_tzdata
 from .transport import LiveTransport, ReplayTransport
 
@@ -61,6 +61,7 @@ def build_report(settings: Settings, transport, as_of: dt.datetime, ledger: Path
                  ws_factory=None) -> Report:
     cfg = settings.cfg
     bundle = collect(Context(settings, transport, as_of, ledger, ws_factory))
+    bundle.speakers = merge_speakers(bundle.speakers)
     events, conflicts = reconcile(bundle, cfg, as_of)
     prior = [e for e in events if e.time <= as_of]
     upcoming = [e for e in events if e.time > as_of]
@@ -90,12 +91,13 @@ def main(argv: list[str] | None = None) -> int:
         transport, as_of, ledger, label = LiveTransport(**settings.cfg["http"]), dt.datetime.now(UTC), LEDGER, "LIVE RUN"
     else:
         # Replays ignore the caller's keys so that the output depends only on the files.
-        settings, directory = load_settings(env={}), args.data or (FIXTURE if args.mode == "fixture" else None)
+        directory = args.data or (FIXTURE if args.mode == "fixture" else None)
         if directory is None:
             parser.error("--mode snapshot needs --data DIR")
         transport = ReplayTransport(directory)
         if (transport.kind == "synthetic") != (args.mode == "fixture"):
             parser.error(f"{directory} holds {transport.kind} data and cannot be used in {args.mode} mode")
+        settings = load_settings(env=transport.manifest.get("placeholder_keys", {}))
         as_of, label = transport.as_of, transport.manifest["label"]
         ledger = (directory if transport.kind == "synthetic" else ROOT) / transport.manifest["curated"]
 

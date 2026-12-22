@@ -2,6 +2,8 @@
 
 Builds the **OPHANIM TRADES** macro briefing: a dark, multi-page PDF covering recent and upcoming macro catalysts for DXY, EUR/USD, Nasdaq 100 and XAU/USD.
 
+It also has a **desktop terminal** that shows the same report with live prices.
+
 Latest committed report: `reports/ophanim_trades_macro_2026-12-22.pdf`.
 
 This is a research tool, not financial advice. The bias model uses judgement-set weights and has not been fitted or back-tested.
@@ -22,6 +24,27 @@ python -m src.pipeline --mode snapshot --data snapshots/2026-12-22    # rebuild 
 
 `--strict` makes a live run exit with code 3 when no market series or no upcoming events were found. The PDF is still written.
 
+## Terminal
+
+From source: `python -m src.terminal`, or `python -m src.terminal --demo` for the bundled 22 December 2026 capture, which needs no keys or network.
+
+As an app: open **Actions > Terminal app**, pick the latest run and download the file for your system. Python is not needed.
+
+| System | Start it |
+|---|---|
+| Windows | Unzip, double-click `OphanimTerminal.exe`. SmartScreen may warn because the file is not signed: **More info > Run anyway**. |
+| macOS (Apple silicon) | Unzip, then in Terminal: `chmod +x OphanimTerminal && xattr -d com.apple.quarantine OphanimTerminal && ./OphanimTerminal` |
+| Linux | Unzip, `chmod +x OphanimTerminal`, run it. |
+
+Press **API keys** in the window and paste your keys. The app keeps them, unencrypted, in `OphanimTrades/.env` in your home folder and saves PDFs in `OphanimTrades/reports`. From source it uses the repository's `.env` and `reports/`.
+
+- Prices stream from London Strategic Edge. The report rebuilds every 15 minutes, and 90 seconds after each scheduled release.
+- DXY is computed from six FX rates with the ICE formula, because the feed has no DXY symbol. It can differ slightly from the ICE quote.
+- The live NAS100 price is the Nasdaq futures contract. Key levels use the cash index.
+- The window runs on `127.0.0.1` only. With `--host` set to anything else it becomes read-only and cannot show or change keys.
+
+To build it yourself: `pip install pyinstaller==6.22.3 && pyinstaller packaging/ophanim.spec`. It builds for the system you run it on. The workflow builds all three when `packaging/` changes, on a `terminal-v*` tag, or by hand.
+
 ## Data sources
 
 Everything works without keys, with less coverage. A source that is missing, refused, rate-limited or malformed is recorded on the audit page, and the run carries on.
@@ -29,9 +52,10 @@ Everything works without keys, with less coverage. A source that is missing, ref
 | Source | Key | What it adds |
 |---|---|---|
 | FinancialJuice REST and WebSocket | `FINANCIALJUICE_API_KEY`, optional `FINANCIALJUICE_WS_URL` | Real-time calendar and news. Paid plan. |
+| London Strategic Edge | `LSE_API_KEY` (free plan) | **Live prices and key levels**, daily candles, calendar with consensus, US and German yields, implied volatility, futures positioning. |
 | FRED | `FRED_API_KEY` (free) | Yields, dollar index, macro series. Uses the public CSV download without a key. |
 | Finnhub | `FINNHUB_API_KEY` | Vendor calendar. Paid plan; free keys get HTTP 403. |
-| Financial Modeling Prep | `FMP_API_KEY` | Vendor calendar and **live quotes**. Without it, live prices show `Source Pending`. |
+| Financial Modeling Prep | `FMP_API_KEY` | Vendor calendar and a second quote source. With neither this nor LSE, live prices show `Source Pending`. |
 | Forex Factory weekly export | none | This week's consensus. Never carries actuals. |
 | RSS (Fed, ECB, FinancialJuice) | none | Headlines, speeches, some prints. |
 | Desk ledger, `data/curated/releases.json` | none | Hand-checked values, each with a link and retrieval time. |
@@ -50,6 +74,7 @@ The ledger is a dated file, not a feed. Without a calendar key it is the only so
 - Revised figures replace the first print, which is shown beside them.
 - Key levels come from a data feed or show `Source Pending`. Levels quoted in articles are listed separately as reference.
 - Central bank speakers have their own section, apart from scheduled data.
+- Rates, volatility and positioning readings (section 1d) are context. They do not change the bias score.
 - The data quality score measures sourcing and freshness, not the chance that a view is right.
 
 ## Schedule
@@ -66,7 +91,10 @@ src/connectors/          one module per source
 src/normalize.py         vendor text to numbers, event names, reference periods
 src/reconcile.py         merges sources, tracks revisions and conflicts
 src/forecast/            factors, correlation regimes, scenario trees, bias, playbooks
+src/terminal.py          desktop terminal: local server, price stream, rebuild loop
+src/terminal_ui/         its window (plain HTML, CSS, JavaScript)
 src/pdf/                 drawing kit and page layout (ReportLab)
+packaging/               PyInstaller build of the terminal
 scripts/                 fixture generator, PDF layout check
 snapshots/               captured real responses, replayable
 fixtures/synthetic/      invented data for offline runs

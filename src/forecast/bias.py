@@ -5,6 +5,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 from ..models import Bundle, MacroEvent, PressLevel, Series
+from ..roles import OF_INSTRUMENT, pick
 from .factors import Factor, Regimes
 from .scenarios import BEAR, BULL, FLAT, INSTRUMENTS, Tree
 
@@ -45,6 +46,7 @@ class Playbook:
     catalysts: list[Tree]
     history: Series | None = None
     history_label: str = ""
+    fmt: str = "{:.2f}"
 
 
 @dataclass
@@ -80,27 +82,29 @@ def score_bias(factors: dict[str, Factor], events: list[MacroEvent], bundle: Bun
 
 
 def _band(series: Series | None, obs: int = 20) -> tuple[float, float, float] | None:
-    if series is None or len(series.points) < obs:
+    """(low, high, average) of the last finished sessions."""
+    done = series.points[:-1] if series and series.partial else series.points if series else []
+    if len(done) < obs:
         return None
-    values = [v for _, v in series.points[-obs:]]
+    values = [v for _, v in done[-obs:]]
     return min(values), max(values), sum(values) / obs
 
 
-HISTORY = {"DXY": ("DTWEXBGS", "Broad USD index (proxy)"), "EURUSD": ("DEXUSEU", "EUR/USD noon fix"),
-           "NDX": ("NASDAQ100", "Nasdaq 100 close"), "XAU": ("NASDAQQGLDI", "Gold proxy index")}
-IS_THE_INSTRUMENT = {"EURUSD": "{:.4f}", "NDX": "{:,.0f}"}      # DXY and spot gold have no FRED series
+def _own_band(key: str, bundle: Bundle) -> tuple[str, str, tuple[float, float, float]] | None:
+    """(price format, source, 20-day band) from the instrument's own price. None when only a proxy exists."""
+    choice, data = pick(bundle.series, OF_INSTRUMENT[key])
+    band = _band(data) if choice.traded else None
+    return (choice.fmt, data.source, band) if band else None
 
 
 def _levels(key: str, bundle: Bundle) -> list[Level]:
     quote = bundle.quotes.get(key)
     fmt = {"DXY": "{:.2f}", "EURUSD": "{:.4f}", "NDX": "{:,.0f}", "XAU": "{:,.1f}"}[key]
     if quote:
-        rows = [Level("Last", fmt.format(quote.price), quote.source)]
+        rows = [Level(f"Last ({quote.as_of:%d %b %H:%M}Z)" if quote.as_of else "Last", fmt.format(quote.price), quote.source)]
         return rows + [Level(label, fmt.format(value), quote.source) for label, value in quote.levels.items()]
-    sid, _ = HISTORY[key]
-    band = _band(bundle.series.get(sid))
-    if key in IS_THE_INSTRUMENT and band:
-        data, low_high = bundle.series[sid], band
+    if own := _own_band(key, bundle):
+        data, low_high = pick(bundle.series, OF_INSTRUMENT[key])[1], own[2]
         return [Level("Live price", "Source Pending", "No market feed", True),
                 Level(f"Last daily ({data.last[0]:%d %b})", fmt.format(data.last[1]), data.source),
                 Level("20-day high", fmt.format(low_high[1]), data.source), Level("20-day low", fmt.format(low_high[0]), data.source),
@@ -112,7 +116,8 @@ def _levels(key: str, bundle: Bundle) -> list[Level]:
 def _thesis(bias: Bias, regimes: Regimes) -> str:
     if bias.score is None:
         return "Not enough sourced inputs to publish a direction."
-    top = bias.contributions[:2]
+    agree = [c for c in bias.contributions if c.points * bias.score > 0]
+    top = (agree or bias.contributions)[:2]
     text = " and ".join(f"{c.factor.label} ({c.points:+.0f})" for c in top)
     against = next((c for c in bias.contributions if c.points * (bias.score or 1) < 0 and abs(c.points) >= 3), None)
     out = f"Score {bias.score:+d}, led by {text}."
@@ -134,21 +139,21 @@ def _invalidation(bias: Bias, bundle: Bundle, trees: list[Tree], regimes: Regime
         return ["No direction is published until market data is sourced, so there is nothing to invalidate."]
     if bias.label == FLAT:
         return _exits(bias, bundle, trees)
-    real, two = _band(bundle.series.get("DFII10")), _band(bundle.series.get("DGS2"))
+    (real_id, real), (two_id, two), (usd_id, usd) = ((s.source, _band(s)) if s else ("", None) for s in (pick(bundle.series, r)[1] for r in ("real", "y2", "usd")))
+    usd_name = pick(bundle.series, "usd")[0].short
     usd_like = up if key == "DXY" else not up         # does the current lean want higher yields / firmer USD?
     side = "low" if usd_like else "high"
     verb = "below" if usd_like else "above"
     out = []
-    usd = _band(bundle.series.get("DTWEXBGS"))
     if key == "XAU" and regimes.gold == "usd_only" and usd:      # do not lean on a yield link the data does not show
-        out.append(f"Broad USD index closes {verb} its 20-day {side} of {usd[0] if usd_like else usd[1]:.2f} (FRED:DTWEXBGS).")
+        out.append(f"{usd_name} closes {verb} its 20-day {side} of {usd[0] if usd_like else usd[1]:.2f} ({usd_id}).")
     elif real:
-        out.append(f"10Y real yield closes {verb} its 20-day {side} of {real[0] if usd_like else real[1]:.2f}% (FRED:DFII10).")
+        out.append(f"10Y real yield closes {verb} its 20-day {side} of {real[0] if usd_like else real[1]:.2f}% ({real_id}).")
     if two:
-        out.append(f"2Y yield closes {verb} its 20-day {side} of {two[0] if usd_like else two[1]:.2f}% (FRED:DGS2).")
-    if key in IS_THE_INSTRUMENT and (band := _band(bundle.series.get(HISTORY[key][0]))):
-        fmt = IS_THE_INSTRUMENT[key]
-        out.append(f"Daily close {'below' if up else 'above'} {fmt.format(band[0] if up else band[1])}, the 20-day {'low' if up else 'high'} ({HISTORY[key][0]}).")
+        out.append(f"2Y yield closes {verb} its 20-day {side} of {two[0] if usd_like else two[1]:.2f}% ({two_id}).")
+    if own := _own_band(key, bundle):
+        fmt, source, band = own
+        out.append(f"Daily close {'below' if up else 'above'} {fmt.format(band[0] if up else band[1])}, the 20-day {'low' if up else 'high'} close ({source}).")
     against = BEAR if up else BULL
     for tree in trees:
         branch = next((b for b in tree.branches if b.label != "In line" and b.effects[key] == against), None)
@@ -160,10 +165,10 @@ def _invalidation(bias: Bias, bundle: Bundle, trees: list[Tree], regimes: Regime
 
 def _exits(bias: Bias, bundle: Bundle, trees: list[Tree]) -> list[str]:
     key, out = bias.instrument, []
-    if key in IS_THE_INSTRUMENT and (band := _band(bundle.series.get(HISTORY[key][0]))):
-        fmt, sid = IS_THE_INSTRUMENT[key], HISTORY[key][0]
-        out += [f"Turns bullish: daily close above {fmt.format(band[1])}, the 20-day high ({sid}).",
-                f"Turns bearish: daily close below {fmt.format(band[0])}, the 20-day low ({sid})."]
+    if own := _own_band(key, bundle):
+        fmt, source, band = own
+        out += [f"Turns bullish: daily close above {fmt.format(band[1])}, the 20-day high close ({source}).",
+                f"Turns bearish: daily close below {fmt.format(band[0])}, the 20-day low close ({source})."]
     for tree in trees:
         if tree.event.forecast is not None:
             out += [f"Turns {b.effects[key].lower()}: {tree.name} prints {b.trigger}." for b in tree.branches if b.effects[key] in (BULL, BEAR)]
@@ -177,9 +182,9 @@ def build_playbooks(biases: dict[str, Bias], bundle: Bundle, trees: list[Tree], 
         relevant = [t for t in trees if t.branches[0].effects[key] != FLAT]
         per_release = {t.event.time: t for t in reversed(relevant)}.values()      # trees are sorted by weight within a release time
         headline = sorted(sorted(per_release, key=lambda t: -weights[t.event.key]["weight"])[:6], key=lambda t: t.event.time)
-        sid, label = HISTORY[key]
+        choice, history = pick(bundle.series, OF_INSTRUMENT[key])
         out[key] = Playbook(bias, _thesis(bias, regimes), _levels(key, bundle), [p for p in bundle.press_levels if p.instrument == key],
-                            _invalidation(bias, bundle, relevant, regimes), headline, bundle.series.get(sid), label)
+                            _invalidation(bias, bundle, relevant, regimes), headline, history, choice.label, choice.fmt)
     return out
 
 

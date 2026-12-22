@@ -47,6 +47,7 @@ def parse_number(raw, unit: str = "") -> float | None:
 def clean_name(name: str) -> str:
     """'US Core CPI MoM (Nov)' -> 'core cpi mom'."""
     text = re.sub(r"\s+", " ", name.strip().lower())
+    text = re.sub(r"\((mom|yoy|qoq|m/m|y/y|q/q)\)", r" \1 ", text)          # some vendors put the measure in brackets
     text = re.sub(r"\([^)]*\)", " ", text)
     text = re.sub(r"^(us|u\.s\.|united states|eurozone|euro area|ez|eu)\s+", "", text)
     text = re.sub(rf"\s+(({_MONTHS})(/\d+)?|q[1-4])$", "", text.strip())

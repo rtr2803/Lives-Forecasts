@@ -10,6 +10,35 @@ connectors:
     rest_url: https://stream.financialjuice.com/v1     # override: FINANCIALJUICE_API_URL
     ws_listen_seconds: 8                               # used only when FINANCIALJUICE_WS_URL is set
     countries: [US, EU]
+  lse:                                                 # London Strategic Edge: calendar, prices, yields, positioning
+    enabled: true
+    base_url: https://download.londonstrategicedge.com/v3
+    history_days: 400
+    max_quote_age_hours: 96                            # covers a weekend; older prices are not shown as quotes
+    # Daily candles, id: [market, symbol]. Note that indices/XAU is a gold miners index; spot gold is commodities/XAU/USD.
+    candles:
+      EURUSD: [forex, EUR_USD]
+      USDJPY: [forex, USD_JPY]
+      GBPUSD: [forex, GBP_USD]
+      USDCAD: [forex, USD_CAD]
+      USDSEK: [forex, USD_SEK]
+      USDCHF: [forex, USD_CHF]
+      XAU: [commodities, XAU/USD]
+      XAG: [commodities, XAG/USD]
+      WTI: [commodities, WTICO/USD]
+      NDX: [indices, NDX]
+      VIX: [indices, VIX]
+      VXN: [indices, VXN]
+      GVZ: [indices, GVZ]
+      NQ: [futures, NASDAQ100]
+      ES: [futures, SP500]
+    yields: [US2Y, US10Y, DE2Y, DE10Y]
+    fx_vol: EURUSD_1M_ATM
+    # CFTC contract: [code, name pattern used when the code is not found]
+    cot: {DXY: [DX, 'dollar index'], EURUSD: [6E, '^euro fx'], NDX: [NQ, 'nasdaq'], XAU: [GC, '^gold']}
+    stream_url: wss://data-ws.londonstrategicedge.com
+    stream: {EURUSD: EUR/USD, USDJPY: USD/JPY, GBPUSD: GBP/USD, USDCAD: USD/CAD, USDSEK: USD/SEK, USDCHF: USD/CHF,
+      XAU: XAU/USD, XAG: XAG/USD, WTI: WTICO/USD, NQ: NASDAQ100.F, ES: SP500.F}      # the free plan allows 16
   fred:
     enabled: true
     api_url: https://api.stlouisfed.org/fred/series/observations
@@ -58,7 +87,7 @@ events:
   US_CORE_PCE_YY:  {name: Core PCE y/y, ccy: USD, group: US PCE and Q3 GDP, family: inflation, weight: 84, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [PCEPILFE, yoy], match: ['^core pce price index (y/y|yoy)$']}
   US_PCE_MM:       {name: PCE m/m, ccy: USD, group: US PCE and Q3 GDP, family: inflation, weight: 66, unit: '%', decimals: 1, hot: 1, scale: 0.1, step: 0.1, period: month-1, fred: [PCEPI, pct], match: ['^pce price index (m/m|mom)$']}
   US_SPENDING_MM:  {name: Personal spending m/m, ccy: USD, group: US PCE and Q3 GDP, family: growth, weight: 50, unit: '%', decimals: 1, hot: 1, scale: 0.2, step: 0.2, period: month-1, match: ['^personal spending (m/m|mom)$', '^personal spending$']}
-  US_GDP_QQ:       {name: GDP q/q saar, ccy: USD, group: US PCE and Q3 GDP, family: growth, weight: 60, unit: '%', decimals: 1, hot: 1, scale: 0.4, step: 0.3, period: quarter-1, match: ['^(final|prelim|advance|adv)? ?gdp q/q$', '^gdp growth rate qoq( (final|adv|2nd est|advance))?$']}
+  US_GDP_QQ:       {name: GDP q/q saar, ccy: USD, group: US PCE and Q3 GDP, family: growth, weight: 60, unit: '%', decimals: 1, hot: 1, scale: 0.4, step: 0.3, period: quarter-1, match: ['^(final|prelim|advance|adv)? ?gdp (q/q|qoq)$', '^gdp growth rate qoq( (final|adv|2nd est|advance))?$']}
   US_DURABLES_MM:  {name: Durable goods orders m/m, ccy: USD, group: US durable goods, family: growth, weight: 38, unit: '%', decimals: 1, hot: 1, scale: 1.5, step: 1.0, period: month-1, match: ['^durable goods orders (m/m|mom)$', '^durable goods orders$']}
   US_PPI_MM:       {name: PPI m/m, ccy: USD, group: US PPI, family: inflation, weight: 62, unit: '%', decimals: 1, hot: 1, scale: 0.2, step: 0.1, period: month-1, fred: [PPIFIS, pct], match: ['^ppi (m/m|mom)$']}
   US_CORE_PPI_MM:  {name: Core PPI m/m, ccy: USD, group: US PPI, family: inflation, weight: 66, unit: '%', decimals: 1, hot: 1, scale: 0.15, step: 0.1, period: month-1, fred: [PPIFES, pct], match: ['^core ppi (m/m|mom)$']}
@@ -93,7 +122,7 @@ bias:
 quality_weights: {prior_prints: 25, upcoming_consensus: 15, market_series: 20, corroboration: 15, feed_health: 10, live_quotes: 15}
 
 # Short tags printed beside every number. Anything not listed gets an automatic tag; the full name is on the audit page.
-source_tags: {Trading Economics: TE, Investing.com: INV, Federal Reserve: FED, Reuters poll: RTRS, Reuters: RTRS, Dow Jones / CNBC: DJ, Babypips: BABY,
+source_tags: {London Strategic Edge: LSE, Trading Economics: TE, Investing.com: INV, Federal Reserve: FED, Reuters poll: RTRS, Reuters: RTRS, Dow Jones / CNBC: DJ, Babypips: BABY,
   Seeking Alpha / BLS: SA/BLS, Premarket Daily: PMD, Census Bureau: CENSUS, US Dept. of Labor: DOL, Conference Board: CB, Bloomberg via ZeroHedge: BBG/ZH,
   Forex Factory: FF, BLS schedule: BLS, BEA schedule: BEA, TheStreet Pro: TSP, TD Economics: TD, RSM US: RSM, Eurostat: ESTAT, FinancialJuice: FJ, FJ RSS: FJ-RSS,
   MarketIntelLabs: MIL, Nasdaq.com / Reuters: NASDAQ.com, Pound Sterling Live: PSL, The Tech Trader: TechTrader, analysisofficial / Newsquawk: NEWSQ}

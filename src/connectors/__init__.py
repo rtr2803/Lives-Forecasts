@@ -4,13 +4,14 @@ from __future__ import annotations
 import logging
 
 from ..models import Bundle, Health
-from . import curated, financialjuice, finnhub, fmp, forexfactory, fred, rss
+from . import curated, financialjuice, finnhub, fmp, forexfactory, fred, lse, rss
 from .base import Context
 
 log = logging.getLogger("ophanim")
 
 REGISTRY = [
     ("FinancialJuice", "financialjuice", financialjuice.fetch),
+    ("London Strategic Edge", "lse", lse.fetch),
     ("FRED", "fred", fred.fetch),
     ("Finnhub", "finnhub", finnhub.fetch),
     ("FMP", "fmp", fmp.fetch),

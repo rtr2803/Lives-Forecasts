@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass
 
-from .models import FIELDS, Bundle, DataPoint, EventRecord, MacroEvent, Series
+from .models import FIELDS, Bundle, DataPoint, EventRecord, MacroEvent, Series, SpeakerItem
 from .normalize import format_value, period_label, reference_date, shift_month
+from .roles import ROLES, covering
 from .timeutil import NEW_YORK
 
 SAME_EVENT = dt.timedelta(days=4)
@@ -146,20 +148,43 @@ def _attach(events, bundle):
             event.market_implied = item
 
 
-# Series sampled at noon New York cannot show the reaction to an afternoon release.
-REACTION_COLUMNS = [("NDX", "NASDAQ100", "pct", False), ("2Y", "DGS2", "bp", False), ("EUR/USD", "DEXUSEU", "pct", True),
-                    ("USD idx", "DTWEXBGS", "pct", True), ("Gold px", "NASDAQQGLDI", "pct", False)]
+REACTION_COLUMNS = (("ndx", "pct"), ("y2", "bp"), ("eur", "pct"), ("usd", "pct"), ("gold", "pct"))
 
 
-def session_moves(event: MacroEvent, series: dict[str, Series]) -> dict[str, float | None]:
-    local = event.time.astimezone(NEW_YORK)
-    moves: dict[str, float | None] = {}
-    for label, sid, mode, noon in REACTION_COLUMNS:
-        data = series.get(sid)
-        index = next((i for i, p in enumerate(data.points) if p[0] == local.date()), 0) if data else 0
-        if not index or (noon and local.hour >= 12):
-            moves[label] = None
+@dataclass
+class Move:
+    label: str
+    value: float | None          # percent, or basis points for a yield
+    unit: str
+    source: str = ""
+
+
+def session_moves(event: MacroEvent, series: dict[str, Series]) -> list[Move]:
+    """Move over the New York day of the release, from the first source that covers that day."""
+    local, moves = event.time.astimezone(NEW_YORK), []
+    for role, unit in REACTION_COLUMNS:
+        found = covering(series, role, local.date())
+        # A series sampled at noon New York cannot show the reaction to an afternoon release.
+        if not found or (found[0].noon and local.hour >= 12):
+            moves.append(Move(ROLES[role][-1].short, None, unit))
             continue
-        now, before = data.points[index][1], data.points[index - 1][1]
-        moves[label] = (now - before) * 100 if mode == "bp" else (now / before - 1) * 100
+        choice, data, i = found
+        now, before = data.points[i][1], data.points[i - 1][1]
+        moves.append(Move(choice.short, (now - before) * 100 if unit == "bp" else (now / before - 1) * 100, unit, data.source.split(":")[0]))
     return moves
+
+
+def merge_speakers(items: list[SpeakerItem]) -> list[SpeakerItem]:
+    """Several calendars list the same speech. Keep the entry that says most."""
+    kept: list[SpeakerItem] = []
+    for item in sorted(items, key=lambda s: (s.stance == "Unknown", -len(s.text))):
+        names = _names(item.speaker)
+        if not any(k.bank == item.bank and abs(k.time - item.time) <= dt.timedelta(minutes=30) and names & _names(k.speaker) for k in kept):
+            kept.append(item)
+    return kept
+
+
+def _names(speaker: str) -> set[str]:
+    generic = {"fed", "ecb", "fomc", "member", "president", "governor", "chair", "chairman", "vice", "speaks", "speech", "testimony", "testifies", "press",
+               "conference", "monetary", "policy", "board", "bank", "the", "for", "supervision", "and", "chief", "economist"}
+    return {w for w in re.findall(r"[^\W\d_]{3,}", speaker.lower().replace("'s", "")) if w not in generic}

@@ -14,7 +14,8 @@ CSV = "observation_date,DGS2\n2026-12-18,4.80\n2026-12-21,\n2026-12-22,4.86\n"
 def test_no_keys_and_no_network_never_raises():
     bundle = collect(context())
     status = {h.connector: h.status for h in bundle.health}
-    assert status == {"FinancialJuice": "SKIPPED", "FRED": "FAILED", "Finnhub": "SKIPPED", "FMP": "SKIPPED", "Forex Factory weekly": "FAILED",
+    assert status == {"London Strategic Edge": "SKIPPED", "FinancialJuice": "SKIPPED", "FRED": "FAILED", "Finnhub": "SKIPPED", "FMP": "SKIPPED",
+                      "Forex Factory weekly": "FAILED",
                       "RSS feeds": "FAILED", "Desk ledger": "SKIPPED"}
     assert not bundle.records and not bundle.series
 

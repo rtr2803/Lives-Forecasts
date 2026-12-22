@@ -101,8 +101,8 @@ def test_correlation_needs_enough_shared_days():
 
 
 def test_no_fx_reaction_after_noon_new_york(report):
-    moves = session_moves(find(report.prior, "US_FOMC"), report.bundle.series)
-    assert moves["EUR/USD"] is None and moves["NDX"] is not None
+    moves = {m.label: m.value for m in session_moves(find(report.prior, "US_FOMC"), report.bundle.series)}
+    assert moves["EUR/USD"] is None and moves["Nasdaq 100"] is not None
 
 
 # Scenarios and bias

@@ -75,13 +75,14 @@ class Series:
     source: str
     url: str
     retrieved_at: dt.datetime
+    partial: bool = False        # True when the last point is a session still trading
 
     @property
     def last(self) -> tuple[dt.date, float]:
         return self.points[-1]
 
     def until(self, day: dt.date) -> Series:
-        return Series(self.id, [p for p in self.points if p[0] <= day], self.source, self.url, self.retrieved_at)
+        return Series(self.id, [p for p in self.points if p[0] <= day], self.source, self.url, self.retrieved_at, self.partial and self.last[0] <= day)
 
 
 @dataclass
@@ -127,6 +128,20 @@ class PressLevel:
 
 
 @dataclass
+class Reading:
+    """Market context shown beside the model. It is not an input to the bias score."""
+    group: str
+    label: str
+    value: str
+    change: str
+    meaning: str
+    source: str
+    url: str
+    as_of: dt.date
+    retrieved_at: dt.datetime
+
+
+@dataclass
 class Health:
     connector: str
     status: str            # OK | PARTIAL | SKIPPED | FAILED
@@ -148,12 +163,13 @@ class Bundle:
     market_implied: list[tuple[str, dt.datetime, Sourced]] = field(default_factory=list)
     press_levels: list[PressLevel] = field(default_factory=list)
     market_notes: list[tuple[dt.datetime, Sourced]] = field(default_factory=list)
+    readings: list[Reading] = field(default_factory=list)
     health: list[Health] = field(default_factory=list)
     schema_issues: list[str] = field(default_factory=list)
 
     def merge(self, other: Bundle) -> None:
         for name in ("records", "speakers", "headlines", "estimates", "reactions", "market_implied",
-                     "press_levels", "market_notes", "health", "schema_issues"):
+                     "press_levels", "market_notes", "readings", "health", "schema_issues"):
             getattr(self, name).extend(getattr(other, name))
         self.series.update(other.series)
         for key, quote in other.quotes.items():
