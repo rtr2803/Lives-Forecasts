@@ -51,6 +51,15 @@ connectors:
     enabled: true
     base_url: https://financialmodelingprep.com/stable
     quote_symbols: {DXY: DXUSD, EURUSD: EURUSD, NDX: ^NDX, XAU: GCUSD}
+  yahoo:
+    enabled: true
+    base_url: https://query1.finance.yahoo.com/v8/finance/chart
+    symbols:
+      DXY: [forex, DX-Y.NYB]
+      EURUSD: [forex, EURUSD=X]
+      NDX: [indices, ^NDX]
+      XAU: [commodities, GC=F]
+      VIX: [indices, ^VIX]
   forexfactory:
     enabled: true
     url: https://nfs.faireconomy.media/ff_calendar_thisweek.json

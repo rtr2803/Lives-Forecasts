@@ -11,6 +11,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -20,9 +21,11 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
-from . import config
-from .config import OPTIONAL_NAMES, ROOT, SECRET_NAMES, load_settings
+from . import auth, config
+from .ai import DEFAULT_BASE_URL, DEFAULT_MODEL, analyze_report
+from .config import DISABLED_KEY, OPTIONAL_NAMES, ROOT, SECRET_NAMES, load_settings
 from .connectors.lse import DXY_POWERS, dxy
 from .forecast.factors import surprise_units
 from .forecast.scenarios import INSTRUMENTS
@@ -157,7 +160,7 @@ def serialize(r: Report) -> dict:
     series = r.bundle.series
     reference = {}                                    # last finished close, for the change shown beside a live price
     for key in [*r.cfg["connectors"]["lse"]["candles"], "DXY"]:
-        if data := series.get(f"LSE_{key}"):
+        if data := series.get(f"LSE_{key}") or series.get(f"YAHOO_{key}"):
             market = r.cfg["connectors"]["lse"]["candles"].get(key, ["forex"])[0]
             done = [v for d, v in data.points if d < open_day(market, r.as_of)]
             reference[key] = done[-1] if done else None
@@ -265,17 +268,29 @@ class Desk:
         return {"version": self.version, "busy": self.busy, "status": status, "ticks": stream.snapshot() if stream else {}}
 
 
-def save_keys(values: dict[str, str], path: Path) -> list[str]:
+def save_keys(values: dict, path: Path) -> list[str]:
     """Write keys to the .env file, keeping lines that were not changed. Returns the names saved."""
     names = SECRET_NAMES + OPTIONAL_NAMES
-    clean = {k: v.strip() for k, v in values.items() if k in names and isinstance(v, str) and v.strip()}
+    if isinstance(values.get("keys"), dict):
+        raw_keys = values["keys"]
+        enabled = values.get("enabled") if isinstance(values.get("enabled"), dict) else None
+    else:
+        raw_keys = values
+        enabled = values.get("__enabled") if isinstance(values.get("__enabled"), dict) else None
+    clean = {k: v.strip() for k, v in raw_keys.items() if k in names and isinstance(v, str) and v.strip()}
     if any(not re.fullmatch(r"[\x21-\x7e]{4,300}", v) for v in clean.values()):
         raise ValueError("a key contains spaces or unusual characters")
     lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
-    lines = [line for line in lines if line.split("=", 1)[0].strip() not in clean]
+    drop = set(clean) | ({DISABLED_KEY} if enabled is not None else set())
+    lines = [line for line in lines if line.split("=", 1)[0].strip() not in drop]
+    extra = [f"{k}={v}" for k, v in clean.items()]
+    if enabled is not None:
+        disabled = [k for k in SECRET_NAMES if enabled.get(k) is False]
+        if disabled:
+            extra.append(f"{DISABLED_KEY}={','.join(disabled)}")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.touch(mode=0o600)
-    path.write_text("\n".join([*lines, *(f"{k}={v}" for k, v in clean.items())]) + "\n", encoding="utf-8")
+    path.write_text("\n".join([*lines, *extra]) + ("\n" if lines or extra else ""), encoding="utf-8")
     return sorted(clean)
 
 
@@ -284,7 +299,7 @@ STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js",
 FONTS = {p.name: p for p in (ROOT / "assets" / "fonts").glob("*.ttf")}
 
 
-def handler(desk: Desk, local: bool):
+def handler(desk: Desk, local: bool, demo_desk: Desk | None = None):
     class Handler(BaseHTTPRequestHandler):
         server_version, sys_version = "Ophanim", ""
 
@@ -299,50 +314,148 @@ def handler(desk: Desk, local: bool):
             self.end_headers()
             self.wfile.write(body)
 
-        def json(self, value, status=200):
-            self.reply(status, json.dumps(value, default=str).encode(), "application/json")
+        def json(self, value, status=200, **headers):
+            self.reply(status, json.dumps(value, default=str).encode(), "application/json", **headers)
+
+        def redirect(self, location: str, **headers):
+            self.send_response(302)
+            self.send_header("Location", location)
+            for k, v in headers.items():
+                self.send_header(k, v)
+            self.end_headers()
 
         def trusted(self) -> bool:
             """On a private window, refuse other host names so a web page cannot reach this server through DNS tricks."""
             return not local or re.sub(r":\d+$", "", self.headers.get("Host", "")) in LOOPBACK
 
+        def session_user(self) -> dict | None:
+            if not auth.auth_enabled():
+                return None
+            token = auth.read_cookie(self.headers.get("Cookie"), auth.COOKIE_NAME)
+            return auth.verify_token(token)
+
+        def can_use_live(self, user: dict | None) -> bool:
+            if auth.auth_enabled():
+                return bool(user and user.get("premium"))
+            return local
+
+        def redirect_uri(self) -> str:
+            cfg = auth.discord_config()
+            if cfg["redirect_uri"]:
+                return cfg["redirect_uri"]
+            proto = self.headers.get("X-Forwarded-Proto", "http").split(",")[0].strip()
+            host = self.headers.get("Host", "127.0.0.1:8787")
+            return f"{proto}://{host}/auth/callback"
+
+        def cookie_flags(self) -> str:
+            proto = self.headers.get("X-Forwarded-Proto", "http").split(",")[0].strip()
+            return "; HttpOnly; SameSite=Lax; Path=/" + ("; Secure" if proto == "https" else "")
+
         def do_GET(self):
-            path = self.path.split("?")[0]
+            parsed = urlparse(self.path)
+            path = parsed.path
             if not self.trusted():
                 return self.json({"error": "host not allowed"}, 403)
             if path in STATIC:
                 name, kind = STATIC[path]
                 return self.reply(200, (UI / name).read_bytes(), kind)
+            if path == "/auth/login" and auth.auth_enabled():
+                state = secrets.token_urlsafe(16)
+                url = auth.login_url(self.redirect_uri(), state)
+                return self.redirect(url, **{"Set-Cookie": f"{auth.STATE_COOKIE}={state}; Max-Age=600{self.cookie_flags()}"})
+            if path == "/auth/callback" and auth.auth_enabled():
+                qs = parse_qs(parsed.query)
+                code, state = (qs.get("code") or [""])[0], (qs.get("state") or [""])[0]
+                expected = auth.read_cookie(self.headers.get("Cookie"), auth.STATE_COOKIE)
+                if not code or not state or not expected or state != expected:
+                    return self.reply(400, b"Invalid Discord OAuth2 state. Please try logging in again.", "text/plain")
+                try:
+                    user = auth.exchange_code(code, self.redirect_uri())
+                except ValueError as exc:
+                    return self.reply(400, f"Discord login failed: {exc}".encode(), "text/plain")
+                token = auth.sign_token(user)
+                return self.redirect("/", **{"Set-Cookie": f"{auth.COOKIE_NAME}={token}; Max-Age={auth.SESSION_TTL_S}{self.cookie_flags()}"})
+            user = self.session_user()
+            live_ok = self.can_use_live(user)
             if path == "/api/state":
-                return self.json({**desk.payload(), "editable": local and not desk.demo})
+                use_demo = auth.auth_enabled() and not live_ok and demo_desk is not None
+                payload = (demo_desk if use_demo else desk).payload()
+                return self.json({
+                    **payload,
+                    "editable": (local or live_ok) and not desk.demo and not use_demo,
+                    "web_keys": auth.auth_enabled(),
+                    "auth": {"enabled": auth.auth_enabled(), "user": user, "premium": bool(user and user.get("premium"))},
+                })
             if path == "/api/ticks":
+                if auth.auth_enabled() and not live_ok and demo_desk is not None:
+                    return self.json(demo_desk.ticks())
                 return self.json(desk.ticks())
-            if path == "/api/keys" and local:
+            if path == "/api/keys" and (local or live_ok):
+                if auth.auth_enabled():
+                    return self.json({"path": "Your browser only (never stored on the server)", "web_keys": True,
+                                      "keys": {n: False for n in SECRET_NAMES}, "enabled": {n: True for n in SECRET_NAMES}})
                 saved = load_settings()
-                return self.json({"path": str(config.HOME / ".env"), "keys": {n: bool(saved.secret(n)) for n in SECRET_NAMES}})
-            if path == "/report.pdf" and desk.pdf and desk.pdf.exists():
-                return self.reply(200, desk.pdf.read_bytes(), "application/pdf", **{"Content-Disposition": f'inline; filename="{desk.pdf.name}"'})
+                return self.json({"path": str(config.HOME / ".env"), "web_keys": False,
+                                  "keys": {n: saved.has_key(n) for n in SECRET_NAMES},
+                                  "enabled": {n: saved.is_enabled(n) for n in SECRET_NAMES}})
+            if path == "/report.pdf":
+                src_desk = demo_desk if (auth.auth_enabled() and not live_ok and demo_desk is not None) else desk
+                if src_desk.pdf and src_desk.pdf.exists():
+                    return self.reply(200, src_desk.pdf.read_bytes(), "application/pdf",
+                                      **{"Content-Disposition": f'inline; filename="{src_desk.pdf.name}"'})
             if path.startswith("/fonts/") and path[7:] in FONTS:
                 return self.reply(200, FONTS[path[7:]].read_bytes(), "font/ttf", **{"Cache-Control": "max-age=86400"})
             return self.json({"error": "not found"}, 404)
 
         def do_POST(self):
             size = int(self.headers.get("Content-Length") or 0)
-            body = self.rfile.read(min(size, 20000))
-            # The custom header cannot be sent cross-site without a preflight, which this server never grants.
-            if not self.trusted() or self.headers.get("X-Ophanim") != "1" or not local or desk.demo:
+            body = self.rfile.read(min(size, 40000))
+            if not self.trusted() or self.headers.get("X-Ophanim") != "1":
                 return self.json({"error": "not allowed"}, 403)
+            if self.path == "/auth/logout" and auth.auth_enabled():
+                return self.json({"ok": True}, **{"Set-Cookie": f"{auth.COOKIE_NAME}=; Max-Age=0{self.cookie_flags()}"})
+            user = self.session_user()
+            live_ok = self.can_use_live(user)
+            if not live_ok or desk.demo:
+                return self.json({"error": "Discord Premium login required"}, 403)
+            data = json.loads(body) if body else {}
             if self.path == "/api/refresh":
+                user_keys = data.get("keys") if isinstance(data, dict) else None
+                if auth.auth_enabled() and isinstance(user_keys, dict) and any(str(v).strip() for v in user_keys.values()):
+                    clean_env = {k: str(v).strip() for k, v in user_keys.items() if k in SECRET_NAMES and str(v).strip()}
+                    settings = load_settings(env=clean_env)
+                    report = build_report(settings, LiveTransport(**settings.cfg["http"]), dt.datetime.now(UTC), LEDGER, "LIVE RUN (USER KEYS)")
+                    return self.json({"ok": True, "report": serialize(report)})
                 desk.wake.set()
                 return self.json({"ok": True})
             if self.path == "/api/keys":
+                if auth.auth_enabled():
+                    return self.json({"saved": []})
                 try:
-                    saved = save_keys(json.loads(body), config.HOME / ".env")
+                    saved = save_keys(data, config.HOME / ".env")
                 except (ValueError, AttributeError, OSError) as exc:
                     return self.json({"error": f"Keys were not saved: {exc}"}, 400)
                 desk.urgent = True
                 desk.wake.set()
                 return self.json({"saved": saved})
+            if self.path == "/api/ai":
+                settings = load_settings()
+                user_keys = data.get("keys") if isinstance(data, dict) and isinstance(data.get("keys"), dict) else {}
+                ai_key = str(user_keys.get("AI_API_KEY") or "").strip() or (settings.secret("AI_API_KEY") or "")
+                report_data = (data.get("report") if isinstance(data, dict) else None) or desk.state
+                if not report_data:
+                    return self.json({"error": "Report is not ready yet."}, 400)
+                try:
+                    reply = analyze_report(
+                        report_data,
+                        ai_key,
+                        question=str(data.get("question") or ""),
+                        base_url=settings.secret("AI_BASE_URL") or DEFAULT_BASE_URL,
+                        model=settings.secret("AI_MODEL") or DEFAULT_MODEL,
+                    )
+                except ValueError as exc:
+                    return self.json({"error": str(exc)}, 400)
+                return self.json(reply)
             return self.json({"error": "not found"}, 404)
     return Handler
 
@@ -395,10 +508,11 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     assert_current_tzdata()
     desk = Desk(args.data or (DEMO if args.demo or args.self_test else None), args.out)
+    demo_desk = Desk(DEMO, config.HOME / "demo_reports") if auth.auth_enabled() and not desk.demo else None
     local, server = args.host in LOOPBACK, None
     for port in range(args.port, args.port + 20):
         try:
-            server = ThreadingHTTPServer((args.host, port), handler(desk, local))
+            server = ThreadingHTTPServer((args.host, port), handler(desk, local, demo_desk))
             break
         except OSError:
             continue
@@ -407,6 +521,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     server.daemon_threads = True
     url = f"http://127.0.0.1:{port}"
+    if demo_desk:
+        threading.Thread(target=demo_desk.loop, daemon=True, name="demo-build").start()
     threading.Thread(target=desk.loop, daemon=True, name="refresh").start()
     if args.self_test:
         threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from ..models import Bundle, Health
-from . import curated, financialjuice, finnhub, fmp, forexfactory, fred, lse, rss
+from . import curated, financialjuice, finnhub, fmp, forexfactory, fred, lse, rss, yahoo
 from .base import Context
 
 log = logging.getLogger("ophanim")
@@ -15,6 +15,7 @@ REGISTRY = [
     ("FRED", "fred", fred.fetch),
     ("Finnhub", "finnhub", finnhub.fetch),
     ("FMP", "fmp", fmp.fetch),
+    ("Yahoo Finance", "yahoo", yahoo.fetch),
     ("Forex Factory weekly", "forexfactory", forexfactory.fetch),
     ("RSS feeds", "rss", rss.fetch),
     ("Desk ledger", None, curated.fetch),

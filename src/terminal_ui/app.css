@@ -102,6 +102,12 @@ dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);bo
 dialog::backdrop{background:#05070bcc}
 dialog label{display:block;margin:10px 0 3px;font-weight:600}
 dialog input{width:100%;font:14px Mono,monospace;padding:9px;background:var(--bg);border:1px solid var(--line);border-radius:3px;color:var(--text)}
+dialog .keyrow{margin-top:10px}
+dialog .keyhead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+dialog .keytoggle{display:inline-flex;align-items:center;gap:8px;margin:0;cursor:pointer}
+dialog .keytoggle input{width:auto;margin:0;accent-color:var(--amber);cursor:pointer}
+dialog .keystate{font:600 12px Mono,monospace}
+.aiout{white-space:pre-wrap;font:14px/1.45 Cond,sans-serif;background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:10px;margin:10px 0 0;max-height:320px;overflow-y:auto}
 dialog code{font:12px Mono,monospace;word-break:break-all}
 dialog .actions{justify-content:flex-end;margin-top:14px}
 .error{color:var(--down);min-height:20px;margin:8px 0 0}

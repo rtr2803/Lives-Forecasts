@@ -12,7 +12,10 @@
   <span id="status" class="status" role="status">Starting</span>
   <div id="clocks" class="clocks"></div>
   <div class="actions">
+    <a id="discordlogin" class="button primary" href="/auth/login" hidden>Login with Discord</a>
+    <button id="discordlogout" type="button" hidden>Logout</button>
     <a id="pdf" class="button" href="/report.pdf" target="_blank" rel="noopener" hidden>PDF report</a>
+    <button id="aibtn" type="button" hidden>AI brief</button>
     <button id="refresh" type="button" hidden>Refresh</button>
     <button id="keys" type="button" hidden>API keys</button>
   </div>
@@ -26,10 +29,20 @@
 <dialog id="dialog">
   <form method="dialog" id="form">
     <h2>API keys</h2>
-    <p>Keys are saved in plain text on this computer only, in <code id="keypath"></code>. Leave a field empty to keep what is there.</p>
+    <p>Keys are saved in plain text on this computer only, in <code id="keypath"></code>. Leave a field empty to keep what is there, or uncheck a key to suspend it without deleting it.</p>
     <div id="fields"></div>
     <p id="formerror" class="error" role="alert"></p>
     <div class="actions"><button type="button" id="cancel">Cancel</button><button type="submit" class="primary">Save keys</button></div>
+  </form>
+</dialog>
+<dialog id="aidialog">
+  <form method="dialog" id="aiform">
+    <h2>AI Macro Desk Brief</h2>
+    <p class="small muted">Grounded only in the current briefing data. Leave blank for an executive summary, or ask a specific question.</p>
+    <input id="aiquestion" type="text" placeholder="e.g. What is the main risk for XAU/USD and NDX today?" autocomplete="off">
+    <pre id="aioutput" class="aiout muted">Click Generate to run AI analysis.</pre>
+    <p id="aierror" class="error" role="alert"></p>
+    <div class="actions"><button type="button" id="aicancel">Close</button><button type="submit" id="airun" class="primary">Generate</button></div>
   </form>
 </dialog>
 <script src="/app.js"></script>

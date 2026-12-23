@@ -15,7 +15,7 @@ def test_no_keys_and_no_network_never_raises():
     bundle = collect(context())
     status = {h.connector: h.status for h in bundle.health}
     assert status == {"London Strategic Edge": "SKIPPED", "FinancialJuice": "SKIPPED", "FRED": "FAILED", "Finnhub": "SKIPPED", "FMP": "SKIPPED",
-                      "Forex Factory weekly": "FAILED",
+                      "Yahoo Finance": "FAILED", "Forex Factory weekly": "FAILED",
                       "RSS feeds": "FAILED", "Desk ledger": "SKIPPED"}
     assert not bundle.records and not bundle.series
 

@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: ophanim-trades-terminal
+    runtime: docker
+    plan: free
+    envVars:
+      - key: DISCORD_CLIENT_ID
+        sync: false
+      - key: DISCORD_CLIENT_SECRET
+        sync: false
+      - key: DISCORD_GUILD_ID
+        sync: false
+      - key: DISCORD_PREMIUM_ROLE_ID
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.arena.ai/v1
+      - key: AI_MODEL
+        value: arena-auto

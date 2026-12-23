@@ -5,7 +5,14 @@ const STRIP = {ES: "S&P 500 futures", GBPUSD: "GBP/USD", USDJPY: "USD/JPY", USDC
 const VIEWS = {overview: "Overview", calendar: "Upcoming releases", prior: "Past releases", context: "Positioning and rates", sources: "Sources"};
 const KEY_NOTES = {
   LSE_API_KEY: "London Strategic Edge. Live prices, levels, calendar, positioning. Free plan.", FRED_API_KEY: "FRED. Yields and macro series. Free.",
-  FINANCIALJUICE_API_KEY: "FinancialJuice. Real-time wire. Paid.", FINNHUB_API_KEY: "Finnhub. Calendar cross-check. Paid plan.", FMP_API_KEY: "Financial Modeling Prep. Second quote source."};
+  FINANCIALJUICE_API_KEY: "FinancialJuice. Real-time wire. Paid.", FINNHUB_API_KEY: "Finnhub. Calendar cross-check. Paid plan.", FMP_API_KEY: "Financial Modeling Prep. Second quote source.",
+  AI_API_KEY: "AI Desk Brief (Arena AI / OpenAI-compatible). Powers the AI brief button."};
+const webKeysStore = () => { try { return JSON.parse(localStorage.getItem("ophanim_web_keys") || "{}"); } catch { return {}; } };
+const activeWebKeys = () => {
+  const s = webKeysStore(), out = {};
+  for (const [k, v] of Object.entries(s.keys || {})) if (v && (s.enabled || {})[k] !== false) out[k] = v;
+  return out;
+};
 let state = null, live = {ticks: {}, status: "Starting"}, view = "overview", chosen = "XAU", opened = new Set(), offline = false;
 
 // Every value is inserted as text, so vendor strings can never become markup.
@@ -201,9 +208,18 @@ function drawFrame() {
   if (state.error) notes.push(state.error);
   if (r && r.kind === "captured") notes.push(`Snapshot from ${utcStamp(r.as_of)}. Prices and dates do not update.`);
   if (r && r.kind === "synthetic") notes.push("Synthetic test data. Every number here is invented.");
-  if (r && state.editable && r.missing.includes("LSE_API_KEY")) notes.push("No price feed. Add your London Strategic Edge key under API keys to get live prices and levels.");
+  const auth = state && state.auth;
+  if (auth && auth.enabled) {
+    if (!auth.user) notes.push("Community demo mode. Login with Discord to unlock live updates, custom API keys, and AI brief.");
+    else if (!auth.premium) notes.push(`Signed in as ${auth.user.username} (Demo). A Premium Discord role is required for live mode.`);
+  }
+  const hasQuotes = r && Object.values(r.books || {}).some(b => b.quote);
+  if (r && state.editable && r.missing.includes("LSE_API_KEY") && !hasQuotes) notes.push("No price feed. Add your London Strategic Edge key under API keys to get live prices and levels.");
   $("notice").hidden = !notes.length; $("notice").textContent = notes.join(" ");
-  $("pdf").hidden = !state.pdf; $("refresh").hidden = $("keys").hidden = !state.editable;
+  $("discordlogin").hidden = !(auth && auth.enabled && !auth.user);
+  $("discordlogout").hidden = !(auth && auth.enabled && auth.user);
+  if (auth && auth.user) $("discordlogout").textContent = `${auth.user.username} (Logout)`;
+  $("pdf").hidden = !state.pdf; $("aibtn").hidden = $("refresh").hidden = $("keys").hidden = !state.editable;
   $("footer").replaceChildren(r ? h("details", {}, h("summary", {}, `Research tool, not financial advice. Run ${r.run_id}, data as of ${utcStamp(r.as_of)}${state.next ? `, next update ${zone(state.next, "UTC", HM)}Z` : ""}.`), h("p", {}, r.disclaimer)) : "");
 }
 function drawStatus() {
@@ -237,18 +253,67 @@ async function poll() {
   }
   setTimeout(poll, 1000);
 }
-$("refresh").addEventListener("click", async () => { live.busy = true; drawStatus(); try { await post("/api/refresh"); } catch (e) { $("notice").hidden = false; $("notice").textContent = e.message; } });
+$("refresh").addEventListener("click", async () => {
+  live.busy = true; drawStatus();
+  try {
+    const reply = await post("/api/refresh", state && state.web_keys ? {keys: activeWebKeys()} : {});
+    if (reply.report) { state.report = reply.report; live.busy = false; draw(); }
+  } catch (e) { $("notice").hidden = false; $("notice").textContent = e.message; live.busy = false; drawStatus(); }
+});
+$("discordlogout").addEventListener("click", async () => { await post("/auth/logout"); location.reload(); });
+$("aibtn").addEventListener("click", () => { $("aierror").textContent = ""; $("aidialog").showModal(); });
+$("aicancel").addEventListener("click", () => $("aidialog").close());
+$("aiform").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  $("aierror").textContent = ""; $("airun").disabled = true; $("aioutput").textContent = "Thinking...";
+  try {
+    const body = {question: $("aiquestion").value, report: state ? state.report : null};
+    if (state && state.web_keys) body.keys = activeWebKeys();
+    const reply = await post("/api/ai", body);
+    $("aioutput").className = "aiout";
+    $("aioutput").textContent = `${reply.summary}\n\n— ${reply.model}`;
+  } catch (e) { $("aierror").textContent = e.message; $("aioutput").textContent = ""; }
+  $("airun").disabled = false;
+});
 $("keys").addEventListener("click", async () => {
   const saved = await get("/api/keys");
+  const webStore = saved.web_keys ? webKeysStore() : null;
+  const keyMap = webStore ? Object.fromEntries(Object.keys(saved.keys).map(k => [k, Boolean((webStore.keys || {})[k])])) : saved.keys;
+  const enabledMap = webStore ? (webStore.enabled || {}) : (saved.enabled || {});
   $("keypath").textContent = saved.path; $("formerror").textContent = "";
-  $("fields").replaceChildren(...Object.entries(saved.keys).map(([n, set]) => h("div", {}, h("label", {for: n}, n), h("div", {class: "small muted"}, KEY_NOTES[n] || ""),
-    h("input", {id: n, name: n, type: "password", autocomplete: "off", spellcheck: "false", placeholder: set ? "Saved" : "Not set"}))));
+  $("fields").replaceChildren(...Object.entries(keyMap).map(([n, set]) => {
+    const enabled = enabledMap[n] !== false;
+    const badge = h("span", {class: `keystate ${!set ? "na" : enabled ? "OK" : "PARTIAL"}`}, !set ? "Not set" : enabled ? "Active" : "Suspended");
+    const chk = h("input", {type: "checkbox", id: `en_${n}`, "data-key-toggle": n, checked: enabled ? "checked" : null});
+    const inp = h("input", {id: n, name: n, type: "password", autocomplete: "off", spellcheck: "false", placeholder: set ? (enabled ? "Saved (active)" : "Saved (suspended)") : "Not set"});
+    const sync = () => {
+      badge.textContent = !set && !inp.value.trim() ? "Not set" : chk.checked ? "Active" : "Suspended";
+      badge.className = `keystate ${!set && !inp.value.trim() ? "na" : chk.checked ? "OK" : "PARTIAL"}`;
+    };
+    chk.addEventListener("change", sync);
+    inp.addEventListener("input", () => { if (inp.value.trim()) chk.checked = true; sync(); });
+    return h("div", {class: "keyrow"},
+      h("div", {class: "keyhead"}, h("label", {for: `en_${n}`, class: "keytoggle"}, chk, h("span", {}, n)), badge),
+      h("div", {class: "small muted"}, KEY_NOTES[n] || ""), inp);
+  }));
   $("dialog").showModal();
 });
 $("cancel").addEventListener("click", () => $("dialog").close());
 $("form").addEventListener("submit", async ev => {
   ev.preventDefault();
-  try { await post("/api/keys", Object.fromEntries(new FormData($("form")))); $("dialog").close(); live.busy = true; drawStatus(); } catch (e) { $("formerror").textContent = e.message; }
+  const keys = Object.fromEntries(new FormData($("form")));
+  const enabled = {};
+  $("fields").querySelectorAll("[data-key-toggle]").forEach(el => { enabled[el.dataset.keyToggle] = el.checked; });
+  if (state && state.web_keys) {
+    const prev = webKeysStore().keys || {};
+    const merged = {...prev};
+    for (const [k, v] of Object.entries(keys)) if (v.trim()) merged[k] = v.trim();
+    localStorage.setItem("ophanim_web_keys", JSON.stringify({keys: merged, enabled}));
+    $("dialog").close();
+    $("refresh").click();
+    return;
+  }
+  try { await post("/api/keys", {keys, enabled}); $("dialog").close(); live.busy = true; drawStatus(); } catch (e) { $("formerror").textContent = e.message; }
 });
 document.addEventListener("keydown", ev => {
   const i = Number(ev.key) - 1, names = Object.keys(VIEWS);

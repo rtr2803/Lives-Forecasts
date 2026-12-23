@@ -21,8 +21,8 @@ def desk(tmp_path_factory):
     return desk
 
 
-def serve(desk, local=True):
-    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(desk, local))
+def serve(desk, local=True, demo_desk=None):
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(desk, local, demo_desk))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
@@ -74,6 +74,112 @@ def test_saving_one_key_keeps_the_others(tmp_path):
     path.write_text("# note\nFRED_API_KEY=old1\nLSE_API_KEY=old2\n")
     save_keys({"LSE_API_KEY": "new2"}, path)
     assert path.read_text() == "# note\nFRED_API_KEY=old1\nLSE_API_KEY=new2\n"
+
+
+def test_suspend_and_resume_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "HOME", tmp_path)
+    monkeypatch.delenv("LSE_API_KEY", raising=False)
+    monkeypatch.delenv("FRED_API_KEY", raising=False)
+    server, head = serve(Desk(None, tmp_path)), {"X-Ophanim": "1"}
+    assert call(server, "/api/keys", {"keys": {"LSE_API_KEY": "lse-secret", "FRED_API_KEY": "fred-secret"},
+                                      "enabled": {"LSE_API_KEY": False, "FRED_API_KEY": True}}, **head)[0] == 200
+    saved = config.load_settings()
+    assert saved.has_key("LSE_API_KEY") and saved.secret("LSE_API_KEY") is None and not saved.is_enabled("LSE_API_KEY")
+    assert saved.secret("FRED_API_KEY") == "fred-secret" and saved.is_enabled("FRED_API_KEY")
+    status, body = call(server, "/api/keys")
+    payload = json.loads(body)
+    assert status == 200 and payload["keys"]["LSE_API_KEY"] is True and payload["enabled"]["LSE_API_KEY"] is False
+    # Re-enable without re-entering the key
+    assert call(server, "/api/keys", {"keys": {"LSE_API_KEY": "", "FRED_API_KEY": ""},
+                                      "enabled": {"LSE_API_KEY": True, "FRED_API_KEY": True}}, **head)[0] == 200
+    resumed = config.load_settings()
+    assert resumed.secret("LSE_API_KEY") == "lse-secret" and resumed.is_enabled("LSE_API_KEY")
+
+
+def test_lse_live_cache_reuses_recent_response(tmp_path, monkeypatch):
+    import datetime as dt
+    from types import SimpleNamespace
+
+    from src.connectors.base import Context
+    from src.connectors.lse import Client
+    from src.transport import LiveTransport
+
+    monkeypatch.setattr(config, "HOME", tmp_path)
+    calls = []
+
+    class FakeSession:
+        headers = {}
+
+        def get(self, url, params=None, headers=None, timeout=None, allow_redirects=None):
+            calls.append((url, params))
+            return SimpleNamespace(status_code=200, text="ok", headers={}, encoding="utf-8")
+
+    transport = LiveTransport(session=FakeSession())
+    ctx = Context(config.load_settings(env={"LSE_API_KEY": "k"}), transport, dt.datetime.now(dt.UTC), dt.date(2026, 12, 22), dt.date(2026, 12, 29))
+    first = Client(ctx, "k").get("COT", "/reference/export", dataset="cot")
+    second = Client(ctx, "k").get("COT", "/reference/export", dataset="cot")
+    assert first is not None and second is not None and second.text == "ok" and len(calls) == 1
+
+
+def test_yahoo_parses_chart_series_and_quotes():
+    import datetime as dt
+
+    from src.connectors import yahoo
+    from src.connectors.base import Context
+    from tests.helpers import FakeTransport
+
+    days = [dt.datetime(2026, 11, 2, 16, tzinfo=dt.UTC) + dt.timedelta(days=i) for i in range(35)]
+    weekdays = [d for d in days if d.weekday() < 5][:25]
+    payload = {"chart": {"result": [{"meta": {"regularMarketPrice": 106.5, "regularMarketTime": int(weekdays[-1].timestamp())},
+                                     "timestamp": [int(d.timestamp()) for d in weekdays],
+                                     "indicators": {"quote": [{"high": [107.0] * len(weekdays),
+                                                               "low": [105.0] * len(weekdays),
+                                                               "close": [106.0] * len(weekdays)}]}}]}}
+    ctx = Context(config.load_settings(env={}), FakeTransport({"finance/chart": (200, payload)}), weekdays[-1] + dt.timedelta(days=1))
+    out = yahoo.fetch(ctx)
+    assert out.health[0].status == "OK" and "YAHOO_DXY" in out.series and out.quotes["DXY"].price == 106.5
+    assert "Prior day high" in out.quotes["DXY"].levels
+
+
+def test_discord_session_cookies_and_demo_gate(tmp_path, monkeypatch):
+    from src import auth
+
+    monkeypatch.setenv("DISCORD_CLIENT_ID", "cid")
+    monkeypatch.setenv("DISCORD_CLIENT_SECRET", "csec")
+    monkeypatch.setenv("DISCORD_GUILD_ID", "gid")
+    monkeypatch.setenv("SESSION_SECRET", "test-secret")
+    assert auth.auth_enabled() is True
+    token = auth.sign_token({"id": "123", "username": "Trader", "premium": True})
+    assert auth.verify_token(token)["username"] == "Trader"
+    assert auth.verify_token(token + "tamper") is None
+
+    live_desk, demo_desk = Desk(None, tmp_path), Desk(None, tmp_path)
+    demo_desk.state = {"run_id": "demo", "kind": "captured", "as_of": "2026-12-22T21:42:00+00:00",
+                       "books": {}, "upcoming": [], "prior": [], "readings": [], "headlines": [],
+                       "speakers": [], "health": [], "conflicts": [], "issues": [], "missing": [],
+                       "instruments": {}, "disclaimer": "", "quality": {"score": 0, "parts": []},
+                       "reference": {}, "daily": {}, "regimes": ["", ""], "label": "DEMO", "generated": "2026-12-22T21:42:00+00:00"}
+    server = serve(live_desk, False, demo_desk)
+    status, body = call(server, "/api/state")
+    payload = json.loads(body)
+    assert status == 200 and payload["auth"]["enabled"] is True and payload["editable"] is False and payload["report"]["run_id"] == "demo"
+    assert call(server, "/api/refresh", {}, **{"X-Ophanim": "1"})[0] == 403
+
+
+def test_ai_analyze_report(monkeypatch):
+    from types import SimpleNamespace
+
+    from src import ai
+
+    captured = {}
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        captured["url"], captured["headers"], captured["json"] = url, headers, json
+        return SimpleNamespace(status_code=200, json=lambda: {"model": "arena-auto", "choices": [{"message": {"content": "• DXY neutral"}}]})
+
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    out = ai.analyze_report({"as_of": "2026-12-23T00:00:00Z", "books": {}}, "sk-arena-test", question="Summary?")
+    assert out["summary"] == "• DXY neutral" and captured["headers"]["Authorization"] == "Bearer sk-arena-test"
 
 
 def tick(symbol, price, ts="2026-12-23T10:00:00.123456789Z"):

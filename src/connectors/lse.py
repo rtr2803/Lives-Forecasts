@@ -8,16 +8,19 @@ from __future__ import annotations
 
 import csv
 import datetime as dt
+import hashlib
 import io
+import json
 import math
 import re
 from dataclasses import dataclass
 
+from .. import config
 from ..models import Bundle, Health, Quote, Reading, Series, SpeakerItem
 from ..normalize import EventMatcher, parse_number
 from ..roles import open_day
-from ..timeutil import parse_utc
-from ..transport import AuthError, FetchError, SchemaError
+from ..timeutil import UTC, parse_utc
+from ..transport import AuthError, FetchError, LiveTransport, Response, SchemaError
 from .base import Context
 
 NAME, DOCS = "London Strategic Edge", "https://londonstrategicedge.com/docs/"
@@ -97,14 +100,65 @@ def close_levels(points: list[tuple[dt.date, float]], today: dt.date) -> dict[st
     return out
 
 
+def _cache_ttl(path: str, params: dict) -> int:
+    """Cache duration in seconds per LSE endpoint so refreshes do not burn the free-tier quota."""
+    if path == "/reference/export":
+        ds = params.get("dataset")
+        if ds == "cot":
+            return 43200       # weekly CFTC report
+        if ds in ("bond_yields", "fx_derivatives"):
+            return 14400       # daily series
+        if ds == "economic_calendar":
+            return 900         # 15 minutes
+    if path == "/export":
+        return 14400           # daily 1d candles
+    return 300                 # 5 minutes for 1m preview quotes (WebSocket streams live ticks)
+
+
+def _cache_file(path: str, params: dict) -> config.Path:
+    key = json.dumps([path, sorted((k, str(v)) for k, v in params.items())], sort_keys=True)
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:24]
+    return config.HOME / "cache" / "lse" / f"{digest}.json"
+
+
 class Client:
     def __init__(self, ctx: Context, key: str):
         self.ctx, self.base = ctx, ctx.section("lse")["base_url"]
         self.headers = {"X-API-Key": key}
-        self.ok, self.fails, self.streak, self.at = 0, [], 0, None
+        self.ok, self.cached, self.fails, self.streak, self.at = 0, 0, [], 0, None
+        self.use_cache = isinstance(ctx.transport, LiveTransport)
+
+    def _read_cache(self, path: str, params: dict) -> Response | None:
+        if not self.use_cache:
+            return None
+        file = _cache_file(path, params)
+        if not file.exists():
+            return None
+        try:
+            data = json.loads(file.read_text(encoding="utf-8"))
+            at = parse_utc(data["retrieved_at"])
+            if (dt.datetime.now(UTC) - at).total_seconds() >= _cache_ttl(path, params):
+                return None
+            return Response(data["text"], data["url"], at)
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+
+    def _write_cache(self, path: str, params: dict, response: Response) -> None:
+        if not self.use_cache:
+            return
+        file = _cache_file(path, params)
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(json.dumps({"url": response.url, "retrieved_at": response.retrieved_at.isoformat(), "text": response.text}),
+                            encoding="utf-8")
+        except OSError:
+            pass
 
     def get(self, what: str, path: str, **params):
         """Response, or None after recording why not."""
+        if hit := self._read_cache(path, params):
+            self.ok, self.cached, self.streak, self.at = self.ok + 1, self.cached + 1, 0, hit.retrieved_at
+            return hit
         try:
             response = self.ctx.transport.get(self.base + path, params, self.headers)
         except FetchError as exc:
@@ -115,6 +169,7 @@ class Client:
             if self.streak >= 2 and not self.ok:
                 raise Unreachable("host unreachable") from exc
             return None
+        self._write_cache(path, params, response)
         self.ok, self.streak, self.at = self.ok + 1, 0, response.retrieved_at
         return response
 
@@ -349,6 +404,8 @@ def fetch(ctx: Context) -> Bundle:
         out.health.append(Health(NAME, "FAILED", stopped[0].upper() + stopped[1:]))
         return out
     notes += [f"daily prices {len(bars)}/{len(cfg['candles'])}", f"quotes {len(out.quotes)}/4", f"context readings {len(out.readings)}"]
+    if api.cached:
+        notes.append(f"cached {api.cached}")
     if api.fails:
         notes.append(f"{len(api.fails)} request(s) failed, first {ctx.redact(api.fails[0])[:90]}")
     full = not api.fails and not stopped and not out.schema_issues and len(out.quotes) == 4

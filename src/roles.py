@@ -26,13 +26,18 @@ class Choice:
 
 ROLES: dict[str, tuple[Choice, ...]] = {
     "usd": (Choice("LSE_DXY", "DXY computed from six FX rates", "DXY"),
+            Choice("YAHOO_DXY", "US Dollar Index (Yahoo Finance)", "DXY"),
             Choice("DTWEXBGS", "Broad USD index (proxy)", "Broad USD", traded=False, noon=True)),
     "eur": (Choice("LSE_EURUSD", "EUR/USD daily close", "EUR/USD", "{:.4f}"),
+            Choice("YAHOO_EURUSD", "EUR/USD (Yahoo Finance)", "EUR/USD", "{:.4f}"),
             Choice("DEXUSEU", "EUR/USD noon fix", "EUR/USD", "{:.4f}", noon=True)),
-    "ndx": (Choice("LSE_NDX", "Nasdaq 100 close", "Nasdaq 100", "{:,.0f}"), Choice("NASDAQ100", "Nasdaq 100 close", "Nasdaq 100", "{:,.0f}")),
+    "ndx": (Choice("LSE_NDX", "Nasdaq 100 close", "Nasdaq 100", "{:,.0f}"),
+            Choice("YAHOO_NDX", "Nasdaq 100 (Yahoo Finance)", "Nasdaq 100", "{:,.0f}"),
+            Choice("NASDAQ100", "Nasdaq 100 close", "Nasdaq 100", "{:,.0f}")),
     "gold": (Choice("LSE_XAU", "XAU/USD spot daily close", "XAU/USD", "{:,.1f}"),
+             Choice("YAHOO_XAU", "Gold futures (Yahoo Finance)", "Gold", "{:,.1f}"),
              Choice("NASDAQQGLDI", "Gold proxy index", "Gold proxy", "{:,.1f}", traded=False)),
-    "vix": (Choice("LSE_VIX", "VIX", "VIX"), Choice("VIXCLS", "VIX", "VIX")),
+    "vix": (Choice("LSE_VIX", "VIX", "VIX"), Choice("YAHOO_VIX", "VIX (Yahoo Finance)", "VIX"), Choice("VIXCLS", "VIX", "VIX")),
     "y2": (Choice("DGS2", "2Y Treasury yield", "2Y yield"), Choice("LSE_US2Y", "2Y Treasury yield", "2Y yield")),
     "real": (Choice("DFII10", "10Y real yield", "10Y real"),),
 }
