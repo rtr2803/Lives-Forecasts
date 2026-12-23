@@ -10,6 +10,10 @@ from .timeutil import UTC
 
 DEFAULT_BASE_URL = "https://api.arena.ai/v1"
 DEFAULT_MODEL = "arena-auto"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+GEMINI_MODEL = "gemini-flash-latest"
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+GROQ_MODEL = "openai/gpt-oss-120b"
 
 
 def _compact_context(report: dict) -> dict:
@@ -50,21 +54,24 @@ def analyze_report(report: dict, api_key: str, question: str = "",
         "Give a concise institutional macro desk brief (max 6 bullet points): "
         "key bias across DXY, EUR/USD, Nasdaq 100 and XAU/USD, top upcoming catalysts, and key levels to watch."
     )
-    response = requests.post(
-        endpoint,
-        headers={"Authorization": f"Bearer {api_key.strip()}", "Content-Type": "application/json"},
-        json={
-            "model": chosen_model,
-            "temperature": 0.2,
-            "messages": [
-                {"role": "system",
-                 "content": ("You are a macro trading desk analyst. Use ONLY the numbers, levels, and events in the "
-                             "provided briefing JSON. Be concise and direct. Never invent prices or dates.")},
-                {"role": "user", "content": f"Briefing data:\n{context}\n\nRequest:\n{prompt}"},
-            ],
-        },
-        timeout=timeout,
-    )
+    try:
+        response = requests.post(
+            endpoint,
+            headers={"Authorization": f"Bearer {api_key.strip()}", "Content-Type": "application/json"},
+            json={
+                "model": chosen_model,
+                "temperature": 0.2,
+                "messages": [
+                    {"role": "system",
+                     "content": ("You are a macro trading desk analyst. Use ONLY the numbers, levels, and events in the "
+                                 "provided briefing JSON. Be concise and direct. Never invent prices or dates.")},
+                    {"role": "user", "content": f"Briefing data:\n{context}\n\nRequest:\n{prompt}"},
+                ],
+            },
+            timeout=timeout,
+        )
+    except requests.RequestException as exc:
+        raise ValueError(f"AI request failed ({type(exc).__name__})") from exc
     if response.status_code >= 400:
         raise ValueError(f"AI provider returned HTTP {response.status_code}: {response.text[:160]}")
     payload = response.json()
@@ -73,3 +80,18 @@ def analyze_report(report: dict, api_key: str, question: str = "",
     if not text:
         raise ValueError("AI provider returned an empty response")
     return {"summary": text, "model": payload.get("model") or chosen_model, "at": dt.datetime.now(UTC).isoformat()}
+
+
+def analyze_with_fallback(report: dict, providers: list[tuple[str, str, str]],
+                          question: str = "", timeout: int = 35) -> dict:
+    """Try each (base_url, model, api_key) provider in order and fall back automatically on error."""
+    active = [(u, m, k) for u, m, k in providers if k and k.strip()]
+    if not active:
+        raise ValueError("No AI key is active. Set GEMINI_API_KEY, GROQ_API_KEY, or AI_API_KEY under API keys.")
+    errors = []
+    for base_url, model, api_key in active:
+        try:
+            return analyze_report(report, api_key, question=question, base_url=base_url, model=model, timeout=timeout)
+        except ValueError as exc:
+            errors.append(f"{model}: {exc}")
+    raise ValueError("All AI providers failed: " + " | ".join(errors))

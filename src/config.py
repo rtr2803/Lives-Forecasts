@@ -11,7 +11,8 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 # The packaged app unpacks itself into a temporary folder, so keys and reports live in the home folder instead.
 HOME = Path.home() / "OphanimTrades" if getattr(sys, "frozen", False) else ROOT
-SECRET_NAMES = ("LSE_API_KEY", "FINANCIALJUICE_API_KEY", "FRED_API_KEY", "FINNHUB_API_KEY", "FMP_API_KEY", "AI_API_KEY")
+SECRET_NAMES = ("LSE_API_KEY", "FINANCIALJUICE_API_KEY", "FRED_API_KEY", "FINNHUB_API_KEY", "FMP_API_KEY",
+                "GEMINI_API_KEY", "GROQ_API_KEY", "AI_API_KEY")
 OPTIONAL_NAMES = ("FINANCIALJUICE_WS_URL", "FINANCIALJUICE_API_URL", "AI_BASE_URL", "AI_MODEL")
 DISABLED_KEY = "OPHANIM_DISABLED_KEYS"
 

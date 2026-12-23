@@ -6,7 +6,8 @@ const VIEWS = {overview: "Overview", calendar: "Upcoming releases", prior: "Past
 const KEY_NOTES = {
   LSE_API_KEY: "London Strategic Edge. Live prices, levels, calendar, positioning. Free plan.", FRED_API_KEY: "FRED. Yields and macro series. Free.",
   FINANCIALJUICE_API_KEY: "FinancialJuice. Real-time wire. Paid.", FINNHUB_API_KEY: "Finnhub. Calendar cross-check. Paid plan.", FMP_API_KEY: "Financial Modeling Prep. Second quote source.",
-  AI_API_KEY: "AI Desk Brief (Arena AI / OpenAI-compatible). Powers the AI brief button."};
+  GEMINI_API_KEY: "Google Gemini AI (primary for AI brief).", GROQ_API_KEY: "Groq AI (automatic fallback if Gemini is unavailable).",
+  AI_API_KEY: "Custom OpenAI-compatible AI key (optional)."};
 const webKeysStore = () => { try { return JSON.parse(localStorage.getItem("ophanim_web_keys") || "{}"); } catch { return {}; } };
 const activeWebKeys = () => {
   const s = webKeysStore(), out = {};

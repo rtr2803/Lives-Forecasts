@@ -24,7 +24,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from . import auth, config
-from .ai import DEFAULT_BASE_URL, DEFAULT_MODEL, analyze_report
+from .ai import DEFAULT_BASE_URL, DEFAULT_MODEL, GEMINI_BASE_URL, GEMINI_MODEL, GROQ_BASE_URL, GROQ_MODEL, analyze_with_fallback
 from .config import DISABLED_KEY, OPTIONAL_NAMES, ROOT, SECRET_NAMES, load_settings
 from .connectors.lse import DXY_POWERS, dxy
 from .forecast.factors import surprise_units
@@ -441,18 +441,18 @@ def handler(desk: Desk, local: bool, demo_desk: Desk | None = None):
             if self.path == "/api/ai":
                 settings = load_settings()
                 user_keys = data.get("keys") if isinstance(data, dict) and isinstance(data.get("keys"), dict) else {}
-                ai_key = str(user_keys.get("AI_API_KEY") or "").strip() or (settings.secret("AI_API_KEY") or "")
+                def pick_key(name: str) -> str:
+                    return str(user_keys.get(name) or "").strip() or (settings.secret(name) or "")
+                providers = [
+                    (GEMINI_BASE_URL, GEMINI_MODEL, pick_key("GEMINI_API_KEY")),
+                    (GROQ_BASE_URL, GROQ_MODEL, pick_key("GROQ_API_KEY")),
+                    (settings.secret("AI_BASE_URL") or DEFAULT_BASE_URL, settings.secret("AI_MODEL") or DEFAULT_MODEL, pick_key("AI_API_KEY")),
+                ]
                 report_data = (data.get("report") if isinstance(data, dict) else None) or desk.state
                 if not report_data:
                     return self.json({"error": "Report is not ready yet."}, 400)
                 try:
-                    reply = analyze_report(
-                        report_data,
-                        ai_key,
-                        question=str(data.get("question") or ""),
-                        base_url=settings.secret("AI_BASE_URL") or DEFAULT_BASE_URL,
-                        model=settings.secret("AI_MODEL") or DEFAULT_MODEL,
-                    )
+                    reply = analyze_with_fallback(report_data, providers, question=str(data.get("question") or ""))
                 except ValueError as exc:
                     return self.json({"error": str(exc)}, 400)
                 return self.json(reply)

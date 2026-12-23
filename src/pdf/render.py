@@ -614,6 +614,7 @@ class Renderer:
         unlocks = {"LSE_API_KEY": "live prices, sourced key levels, a consensus calendar, positioning and yields (free plan)",
                    "FINANCIALJUICE_API_KEY": "real-time wire calendar and news", "FRED_API_KEY": "the FRED JSON API (public CSV is used without it)",
                    "FINNHUB_API_KEY": "a vendor calendar cross-check (paid plan)", "FMP_API_KEY": "live quotes and sourced key levels",
+                   "GEMINI_API_KEY": "AI macro desk brief (Gemini)", "GROQ_API_KEY": "AI macro desk brief (Groq fallback)",
                    "AI_API_KEY": "AI macro desk brief and Q&A"}
         missing = [f"{n}: would add {unlocks[n]}." for n in r.settings.missing_keys if n in unlocks]
         half = (WIDTH - 8) / 2

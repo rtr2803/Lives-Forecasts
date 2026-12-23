@@ -182,6 +182,27 @@ def test_ai_analyze_report(monkeypatch):
     assert out["summary"] == "• DXY neutral" and captured["headers"]["Authorization"] == "Bearer sk-arena-test"
 
 
+def test_ai_fallback_switches_on_failure(monkeypatch):
+    from types import SimpleNamespace
+
+    from src import ai
+
+    seen = []
+
+    def fake_post(url, headers=None, json=None, timeout=None):
+        seen.append(json["model"])
+        if json["model"] == ai.GEMINI_MODEL:
+            return SimpleNamespace(status_code=503, text="unavailable")
+        return SimpleNamespace(status_code=200, json=lambda: {"model": ai.GROQ_MODEL, "choices": [{"message": {"content": "• Groq ok"}}]})
+
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    out = ai.analyze_with_fallback(
+        {"as_of": "2026-12-23T00:00:00Z", "books": {}},
+        [(ai.GEMINI_BASE_URL, ai.GEMINI_MODEL, "g-key"), (ai.GROQ_BASE_URL, ai.GROQ_MODEL, "q-key")],
+    )
+    assert seen == [ai.GEMINI_MODEL, ai.GROQ_MODEL] and out["summary"] == "• Groq ok"
+
+
 def tick(symbol, price, ts="2026-12-23T10:00:00.123456789Z"):
     return {"type": "tick", "symbol": symbol, "price": price, "ts": ts}
 
